@@ -1,0 +1,160 @@
+% DRAFT. Build: latexmk -pdf paper.tex
+\documentclass[sigconf,nonacm]{acmart}
+\usepackage{listings,pgfplots,booktabs}
+\pgfplotsset{compat=1.17}
+\lstset{language=SQL,basicstyle=\ttfamily\scriptsize,keywordstyle=\bfseries,columns=fullflexible,
+  morekeywords={RECURSIVE,OVER,PARTITION,LEAD,ROW_NUMBER,LN,FLOOR,OFFSET,CASE,WHEN,THEN,ELSE,END,WITH},
+  keepspaces=true,frame=tb,captionpos=b,aboveskip=4pt,belowskip=2pt}
+\settopmatter{printfolios=true}
+\begin{document}
+\title{One Tree, One Query: Training Decision Trees with a Single Recursive SQL Statement}
+\author{Maximilian E. Sch\"ule}\affiliation{\institution{University of Bamberg}\city{Bamberg}\country{Germany}}
+
+\begin{abstract}
+\input{abstract}
+\end{abstract}
+\maketitle
+
+\section{Introduction}
+Decision trees are often trained on data that already resides in a relational database system.
+Moving the training into the system avoids extracting the data, and previous work has shown that the
+split search maps well to SQL aggregation~\cite{DBLP:conf/icde/ChaudhuriFB99,DBLP:conf/cikm/SattlerD01,DBLP:journals/pvldb/HuangSL023}.
+Growing the tree, however, is iterative. Existing approaches therefore drive the database from outside:
+a program issues queries per node or level and keeps the state in temporary tables.
+In previous work~\cite{DBLP:conf/btw/WolfschmidtS25}, we evaluated trained trees in SQL and left training as future work.
+
+This paper asks whether the driver is needed at all. SQL:1999 recursion can express iterative algorithms
+in one declarative statement~\cite{DBLP:conf/ssdbm/SchuleK022,DBLP:journals/dpd/SchuleLSKNG22}. We show that top-down induction of a
+classification tree fits this scheme, with one iteration per level. The obstacle is that a recursive
+table is a single relation, whereas training maintains two: the assignment of tuples to nodes and
+the tree itself. Our contributions are:
+\begin{itemize}
+\item a \emph{single recursive query} that trains an entropy-based tree for numerical features and any
+  number of classes, using one recursive relation that encodes both the assignment and the tree (\S\ref{sec:state});
+\item a \emph{split search with window functions only}, which avoids joining thresholds with tuples (\S\ref{sec:split});
+\item an \emph{evaluation} in DuckDB, PostgreSQL and Umbra, including the portability problems we
+  met when running one text on three systems (\S\ref{sec:eval}, \S\ref{sec:lessons}).
+\end{itemize}
+
+\section{Tree Training as Recursion}
+We consider a table \texttt{Data(id, $x_1,\dots,x_m$, class)} with a unique \texttt{id} and features without
+\texttt{NULL}s. Training starts with all tuples in the root. Every impure node is split by the predicate
+$x_j < t$ that minimizes the weighted entropy of its children, until all nodes are pure, no
+split exists, or a maximum depth is reached.
+
+\subsection{One Relation for Tuples and Tree}\label{sec:state}
+\paragraph{Path encoding.} We identify nodes by an integer: the root is $1$, the children of $p$ are $2p$ (left)
+and $2p+1$ (right). In binary, a path is a leading $1$ followed by one bit per level, so left-right-right-left is
+$10110_2=22$. The parent is \texttt{p >{}> 1}, and all nodes of depth $d$ lie in $[2^d,2^{d+1})$, which turns
+the depth limit into a comparison. A 64-bit integer covers 62~levels.
+
+\paragraph{State.} The recursive relation \texttt{rec(path, id, class, attr, thr)} contains one row per tuple and level.
+The last two columns hold the split \emph{of the parent}, i.e., the reason why the tuple is in this node. They
+make the second relation unnecessary: the split of an inner node $p$ is stored redundantly in all tuples of its children.
+After the recursion, grouping by \texttt{path} yields the size and majority class of each node, and grouping by
+\texttt{path >{}> 1} yields the splits. A tuple that reaches a leaf produces no successor, so the recursion
+terminates by itself. Listing~\ref{lst:outer} shows the frame.
+
+\begin{lstlisting}[caption={Frame of the query. \texttt{Long(id, attr, val)} is the unpivoted input.},label=lst:outer,float=t]
+WITH RECURSIVE rec(path, id, class, attr, thr) AS (
+  SELECT 1, id, class, NULL, NULL FROM Data
+ UNION ALL (
+  WITH active AS (
+    SELECT path, id, class FROM rec WHERE path < 2^maxdepth),
+  ...,  -- Listing 2: best(path, attr, thr)
+  target AS (SELECT a.path, a.id, a.class, b.attr, b.thr
+             FROM active a JOIN best b ON a.path = b.path)
+  SELECT 2*t.path + CASE WHEN l.val < t.thr THEN 0 ELSE 1 END,
+         t.id, t.class, t.attr, t.thr
+  FROM target t JOIN Long l ON l.id=t.id AND l.attr=t.attr)
+), nodes AS (SELECT path, COUNT(*) AS n,
+       MODE() WITHIN GROUP (ORDER BY class) AS class
+  FROM rec GROUP BY path
+), splits AS (SELECT path >> 1 AS path, MIN(attr) AS attr,
+       MIN(thr) AS thr FROM rec WHERE path > 1 GROUP BY path >> 1)
+SELECT * FROM nodes LEFT JOIN splits USING (path)
+\end{lstlisting}
+
+\subsection{Split Search with Window Functions}\label{sec:split}
+A direct formulation joins every candidate threshold with every tuple of the node and counts classes on both sides,
+which is quadratic in the number of distinct values. Instead, we sort once per node and feature and maintain the
+entropy incrementally. Let $f(x)=x\ln x$ with $f(0)=0$. For a node with $n$ tuples, of which $n_c$ belong to class $c$,
+\begin{equation}
+  n\cdot H = f(n)-\textstyle\sum_c f(n_c)
+\end{equation}
+up to the base of the logarithm. If the $k$-th tuple of class $c$ moves from the right to the left side,
+only the terms of its own class change: the left sum by $f(k)-f(k-1)$ and the right sum by
+$f(n_c-k)-f(n_c-k+1)$. Both sums are therefore running sums over one value per tuple,
+\emph{independently of the number of classes}, and no pivoting by class is required.
+Listing~\ref{lst:split} shows the resulting chain of window functions. The default \texttt{RANGE} frame includes ties, and
+\texttt{next > val} admits thresholds only between distinct values. Costs per level are dominated by sorting the
+active tuples once per feature.
+
+\begin{lstlisting}[caption={Split search, one row per tuple and feature. $f$ and the choice of the midpoint are abbreviated.},label=lst:split,float=t]
+counted AS (
+  SELECT a.path, l.attr, l.val,
+    ROW_NUMBER() OVER (PARTITION BY a.path, l.attr, a.class
+                       ORDER BY l.val)                    AS k,
+    COUNT(*) OVER (PARTITION BY a.path, l.attr, a.class)  AS nc,
+    COUNT(*) OVER (PARTITION BY a.path, l.attr)           AS n
+  FROM active a JOIN Long l ON l.id = a.id),
+delta AS (
+  SELECT *, f(k) - f(k-1) AS dl, f(nc-k+1) - f(nc-k) AS dr
+  FROM counted WHERE nc < n),     -- pure nodes are leaves
+running AS (
+  SELECT path, attr, val, n,
+    LEAD(val) OVER w AS next, COUNT(*) OVER w AS nl,
+    SUM(dl) OVER w AS sl,
+    SUM(dr) OVER (PARTITION BY path, attr)
+      - SUM(dr) OVER w AS sr
+  FROM delta WINDOW w AS (PARTITION BY path, attr ORDER BY val)),
+best AS (
+  SELECT path, attr, (val + next)/2 AS thr,
+    ROW_NUMBER() OVER (PARTITION BY path ORDER BY
+      FLOOR((f(nl)-sl + f(n-nl)-sr)/(n*LN(2))*1e9 + 0.5),
+      attr, val) AS rank
+  FROM running WHERE next > val)  -- used with rank = 1
+\end{lstlisting}
+
+Inference is a recursive query as well: starting from path~$1$, each iteration joins the tuples with the tree on
+\texttt{path} and moves them to $2p$ or $2p+1$ until they reach a leaf.
+
+\section{Evaluation}\label{sec:eval}
+\input{evaluation}
+
+\section{Portability Lessons}\label{sec:lessons}
+The query text is identical for all systems. Getting there exposed assumptions that are easy to miss:
+
+\emph{Evaluation order.} Umbra evaluated $\ln(n-n_l)$ before the filter that excludes $n=n_l$, which SQL permits; the arguments
+must be guarded instead.
+\emph{Rounding.} Equally good splits must not be decided by floating-point noise. Casting the entropy to
+\texttt{DECIMAL} was insufficient, as Umbra truncated where the other systems rounded, so that trees differed deep down; we round explicitly.
+\emph{Join order.} Cardinality estimates inside a recursion are poor. PostgreSQL joined the few best splits with all feature values
+on the attribute name first, producing about 60 times more intermediate tuples than needed. Computing \texttt{target} first, protected by
+\texttt{OFFSET 0}, reduced training on 20\,000 tuples from 34\,s to 6\,s.
+\emph{Parallelism.} The Umbra build at our disposal returned wrong window counts inside the recursion when using
+multiple threads, sometimes without any error. We noticed only by comparing trees across systems, and
+use one thread for Umbra.
+
+We verified all trees node by node against a brute-force implementation on Iris with three depth limits and on twelve
+random data sets with one to four classes, on all three systems.
+
+\section{Related Work}
+Early work pushes the counting of class frequencies into the database while a client builds the
+tree~\cite{DBLP:conf/icde/ChaudhuriFB99}, or proposes dedicated primitives~\cite{DBLP:conf/cikm/SattlerD01}. MADlib~\cite{DBLP:journals/pvldb/HellersteinRSWFGNWFLK12} implements
+machine learning through user-defined functions and a driver. JoinBoost~\cite{DBLP:journals/pvldb/HuangSL023} is closest to our work: it trains trees, random forests
+and gradient boosting over \emph{normalized} data with generated SQL. Its Python compiler controls the growth of the tree and stores
+intermediate results in temporary tables. It addresses more models and larger data than we do; our question is instead
+whether the control flow itself can be expressed in the query. Recursive SQL has been used for data
+mining~\cite{DBLP:conf/ssdbm/SchuleK022} and gradient descent~\cite{DBLP:journals/dpd/SchuleLSKNG22}; to the best of our knowledge, not for the induction of decision trees.
+
+\section{Conclusion}
+\input{conclusion}
+
+\begin{acks}
+[Draft note: ACM requires disclosing generative AI. The SQL query, the benchmarks and this text were drafted with Claude Code
+and have to be reviewed by the authors before submission.]
+\end{acks}
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{paper}
+\end{document}

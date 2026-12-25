@@ -1,0 +1,15 @@
+system,covertype,seconds,runs,nodes,accuracy
+single-duckdb,10000,0.6550,3,971,0.8089
+single-postgres,10000,6.1700,3,971,
+levelwise-duckdb,10000,0.7670,3,971,
+sklearn,10000,0.0751,3,971,0.8091
+single-duckdb,50000,2.6140,3,1303,0.7727
+single-postgres,50000,32.3467,1,1303,
+levelwise-duckdb,50000,3.6010,3,1303,
+sklearn,50000,0.4370,3,1305,0.7727
+single-duckdb,100000,7.2400,3,1431,0.7651
+levelwise-duckdb,100000,8.1125,2,1431,
+sklearn,100000,0.7671,3,1431,0.7651
+single-duckdb,581012,45.5440,1,1671,0.7589
+levelwise-duckdb,581012,40.8790,1,1671,
+sklearn,581012,3.8248,3,1671,0.7589

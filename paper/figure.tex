@@ -1,0 +1,32 @@
+\begin{tikzpicture}\begin{axis}[width=0.345\textwidth,height=4.6cm,ymode=log,xlabel={Rows (2 features, depth 10)},grid=major,grid style={gray!25},mark size=1.6pt,tick label style={font=\scriptsize},label style={font=\small},ylabel={Training time [s]},xmode=log,legend columns=4,legend style={font=\small,draw=none},legend to name=leg]
+\addplot[blue,mark=*,semithick] coordinates {(1000,0.1180) (3000,0.1280) (10000,0.2770) (30000,0.8530) (100000,1.6480) (300000,6.5750) (1000000,21.3980)};
+\addlegendentry{DuckDB}
+\addplot[blue,dashed,mark=o,mark options=solid,semithick] coordinates {(1000,0.1060) (3000,0.1840) (10000,0.4840) (30000,1.5330) (100000,4.6620) (300000,18.1660)};
+\addlegendentry{DuckDB (1 thread)}
+\addplot[red,mark=square*,semithick] coordinates {(1000,0.0873) (3000,1.0656) (10000,1.7964) (30000,4.9968) (100000,15.6656)};
+\addlegendentry{PostgreSQL}
+\addplot[orange!90!black,mark=triangle*,semithick] coordinates {(1000,0.0487) (3000,0.2455) (10000,1.7060) (30000,14.3085)};
+\addlegendentry{Umbra (1 thread)}
+\addplot[teal,mark=x,semithick] coordinates {(1000,0.1560) (3000,0.2200) (10000,0.3340) (30000,0.7810) (100000,2.1870) (300000,6.8840) (1000000,24.4880)};
+\addlegendentry{DuckDB, level-wise}
+\addplot[black,mark=+,semithick] coordinates {(1000,0.0030) (3000,0.0089) (10000,0.0317) (30000,0.0937) (100000,0.4210) (300000,1.5792) (1000000,5.0202)};
+\addlegendentry{scikit-learn}
+\end{axis}\end{tikzpicture}\hfill
+\begin{tikzpicture}\begin{axis}[width=0.345\textwidth,height=4.6cm,ymode=log,xlabel={Features (20\,000 rows, depth 10)},grid=major,grid style={gray!25},mark size=1.6pt,tick label style={font=\scriptsize},label style={font=\small},xmode=log,log basis x=2]
+\addplot[blue,mark=*,semithick] coordinates {(2,0.4680) (4,1.1560) (8,1.4450) (16,3.2220) (32,6.4160)};
+\addplot[blue,dashed,mark=o,mark options=solid,semithick] coordinates {(2,0.8590) (4,2.2120) (8,3.8810) (16,8.4385) (32,16.9830)};
+\addplot[red,mark=square*,semithick] coordinates {(2,2.9215) (4,6.8338) (8,11.8561) (16,25.5769)};
+\addplot[orange!90!black,mark=triangle*,semithick] coordinates {(2,6.0818) (4,8.6088) (8,10.7177) (16,17.3171)};
+\addplot[teal,mark=x,semithick] coordinates {(2,0.6160) (4,1.2250) (8,1.5520) (16,3.1780) (32,5.5700)};
+\addplot[black,mark=+,semithick] coordinates {(2,0.0635) (4,0.1112) (8,0.2035) (16,0.4712) (32,0.8384)};
+\end{axis}\end{tikzpicture}\hfill
+\begin{tikzpicture}\begin{axis}[width=0.345\textwidth,height=4.6cm,ymode=log,xlabel={Maximum depth (100\,000 rows, 2 features)},grid=major,grid style={gray!25},mark size=1.6pt,tick label style={font=\scriptsize},label style={font=\small},]
+\addplot[blue,mark=*,semithick] coordinates {(1,0.2130) (2,0.3560) (4,0.6950) (6,0.9490) (8,1.3700) (10,1.8590) (12,1.8870) (16,2.4350) (20,2.8360)};
+\addlegendimage{blue,dashed,mark=o,mark options=solid,semithick}
+\addlegendimage{red,mark=square*,semithick}
+\addlegendimage{orange!90!black,mark=triangle*,semithick}
+\addplot[teal,mark=x,semithick] coordinates {(1,0.2390) (2,0.4090) (4,0.8100) (6,1.1430) (8,1.5950) (10,1.9760) (12,2.5270) (16,3.0930) (20,3.7000)};
+\addplot[black,mark=+,semithick] coordinates {(1,0.0459) (2,0.0808) (4,0.1476) (6,0.2000) (8,0.2615) (10,0.3225) (12,0.3696) (16,0.4827) (20,0.5586)};
+\end{axis}\end{tikzpicture}
+
+\ref{leg}

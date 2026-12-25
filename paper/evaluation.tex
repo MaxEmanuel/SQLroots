@@ -1,0 +1,31 @@
+\begin{figure*}[t]\centering
+\input{figure}
+\caption{Training time for synthetic data (log scale). Missing points: over 60\,s, or the previous size took over 15\,s.}\label{fig:time}
+\end{figure*}
+\begin{table}[t]\centering\small\setlength{\tabcolsep}{3.5pt}
+\caption{Covertype, ten numerical features, seven classes, depth 10.}\label{tab:cov}
+\input{table}
+\end{table}
+
+\paragraph{Setup.} We use DuckDB~2.0.0~\cite{DBLP:conf/sigmod/RaasveldtM19}, PostgreSQL~18.6 and an Umbra~\cite{DBLP:conf/cidr/NeumannF20} build from 2021 or earlier on a laptop (Intel
+Core i7-7700HQ, 4~cores, 16\,GB). Umbra runs on one thread (\S\ref{sec:lessons}). We measure the training statement only and report the median of up to three
+runs. Loading is excluded for all systems, as is the transfer of the data to scikit-learn~1.10, which uses one thread. The synthetic data has two
+classes separated by $x_1+x_2>1$ with 5\,\% label noise; further features are noise. \emph{Level-wise} executes the
+body of our recursion as one \texttt{INSERT} per level.
+
+\paragraph{Scalability.} Figure~\ref{fig:time} (left) varies the number of rows. In DuckDB, the query takes 0.13\,s for 3\,000 rows, 1.6\,s for 100\,000 and 21\,s
+for one million, so ten times the rows take 13~times as long, which is
+plausible for a split search dominated by sorting.
+
+\paragraph{One statement or many.} Recursion is not a performance gain by itself. The level-wise variant takes between 0.9 and 1.7~times as long
+as the single query, with no clear trend for larger inputs.
+The benefit is that the system needs no driver and no temporary tables.
+
+\paragraph{Systems.} DuckDB gains a factor of up to 2.8 from eight hardware threads. From 10\,000 rows on, PostgreSQL is 6 to 12~times slower than DuckDB. Umbra is the fastest database system for
+1\,000 rows, but its time grows superlinearly (1.7\,s for 10\,000 and 14.3\,s for 30\,000 rows); we have not identified the cause.
+Time grows about linearly with the number of features, and with depth until many tuples have reached leaves.
+
+\paragraph{Comparison to scikit-learn.} On Covertype\footnote{\url{https://doi.org/10.24432/C50K5N}} (Table~\ref{tab:cov}), the training accuracies agree within 0.02~percentage points. With at
+least 100\,000 rows, scikit-learn is 4 to 12~times faster than DuckDB with all threads. It runs a compiled, specialized loop over in-memory arrays, whereas
+our query unpivots the features and sorts, joins and materializes the active tuples in every iteration. In-database training by recursion thus pays off only if extraction is
+expensive or undesired, not because of its raw speed.
