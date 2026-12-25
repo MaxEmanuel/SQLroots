@@ -1,5 +1,5 @@
 A decision tree can be trained by one recursive SQL query. The key is to store the tree redundantly in the tuples it partitions, and to
-replace the enumeration of thresholds by running sums. The result is portable and needs no driver, but it is slower than a specialized library.
+replace the enumeration of thresholds by running sums. The result runs unchanged in four systems and needs no driver, but it is slower than a specialized library.
 We see two causes that database systems could address: an iteration cannot reuse the sort order established by the previous one, although the
 partitioning only refines it, and recursive tables retain all levels although the search needs only the last. Future work includes categorical features,
 pruning, and ensembles, for which the tree number would become part of the path.

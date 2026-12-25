@@ -32,8 +32,8 @@ the tree itself. Our contributions are:
 \item a \emph{single recursive query} that trains an entropy-based tree for numerical features and any
   number of classes, using one recursive relation that encodes both the assignment and the tree (\S\ref{sec:state});
 \item a \emph{split search with window functions only}, which avoids joining thresholds with tuples (\S\ref{sec:split});
-\item an \emph{evaluation} in DuckDB, PostgreSQL and Umbra, including the portability problems we
-  met when running one text on three systems (\S\ref{sec:eval}, \S\ref{sec:lessons}).
+\item an \emph{evaluation} in six database systems, one of them on a GPU, including the portability problems we
+  met and the functions we had to add to LingoDB (\S\ref{sec:eval}, \S\ref{sec:lessons}).
 \end{itemize}
 
 \section{Tree Training as Recursion}
@@ -123,21 +123,25 @@ Inference is a recursive query as well: starting from path~$1$, each iteration j
 \input{evaluation}
 
 \section{Portability Lessons}\label{sec:lessons}
-The query text is identical for all systems. Getting there exposed assumptions that are easy to miss:
+The query text is identical for DuckDB, PostgreSQL, Umbra and the extended LingoDB. Getting there exposed assumptions that are easy to miss:
+
+\emph{Missing functions.} TardisDB, LingoDB and CUDACodeGeneral all lack \texttt{>{}>}, \texttt{GREATEST} and \texttt{MODE}. TardisDB
+also has no \texttt{CASE}, and CUDACodeGeneral joins on integers only. All of this can be rewritten, e.g., \texttt{MODE} by ranking
+the class counts. In LingoDB, we added these functions, \texttt{LEAD}, \texttt{RANGE} frames
+with ties, and access to outer relations in the recursive step.
 
 \emph{Evaluation order.} Umbra evaluated $\ln(n-n_l)$ before the filter that excludes $n=n_l$, which SQL permits; the arguments
 must be guarded instead.
 \emph{Rounding.} Equally good splits must not be decided by floating-point noise. Casting the entropy to
 \texttt{DECIMAL} was insufficient, as Umbra truncated where the other systems rounded, so that trees differed deep down; we round explicitly.
-\emph{Join order.} Cardinality estimates inside a recursion are poor. PostgreSQL joined the few best splits with all feature values
-on the attribute name first, producing about 60 times more intermediate tuples than needed. Computing \texttt{target} first, protected by
-\texttt{OFFSET 0}, reduced training on 20\,000 tuples from 34\,s to 6\,s.
-\emph{Parallelism.} The Umbra build at our disposal returned wrong window counts inside the recursion when using
-multiple threads, sometimes without any error. We noticed only by comparing trees across systems, and
-use one thread for Umbra.
+\emph{Join order.} Cardinality estimates inside a recursion are poor. PostgreSQL may join the few best splits with all feature values
+on the attribute name first, producing far more intermediate tuples than needed. Computing \texttt{target} first, protected by
+\texttt{OFFSET 0}, reduced training on 20\,000 tuples with two features from 5.8\,s to 2.3\,s, but made no difference for four and eight features.
+\emph{Parallelism.} An Umbra build from 2021 returned wrong window counts inside the recursion when using
+multiple threads, which we noticed only by comparing trees across systems; version~26.11 is correct.
 
 We verified all trees node by node against a brute-force implementation on Iris with three depth limits and on twelve
-random data sets with one to four classes, on all three systems.
+random data sets with one to four classes, on all six systems and on LingoDB with and without our extension.
 
 \section{Related Work}
 Early work pushes the counting of class frequencies into the database while a client builds the

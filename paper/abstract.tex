@@ -3,7 +3,8 @@ program that issues queries per node or level and keeps intermediate results in 
 complete training of a classification tree can be expressed as one recursive SQL query with one iteration per level. Nodes are identified by
 binary-encoded paths, and each tuple carries the split that led to its node, so that a single recursive relation represents both the
 assignment of tuples and the tree. The split search relies on window functions only and computes the entropy
-of all thresholds incrementally for any number of classes. The same query text runs in DuckDB, PostgreSQL and Umbra. Its trees are as accurate as those of
+of all thresholds incrementally for any number of classes. The same query text runs in DuckDB, PostgreSQL and Umbra, and in LingoDB after we added the missing functions; TardisDB and a
+GPU system need rewrites. Its trees are as accurate as those of
 scikit-learn. The recursion
-performs similarly to separate statements per level, whereas scikit-learn remains 4 to 12 times faster on larger data.
+performs similarly to separate statements per level, whereas scikit-learn remains 3 to 5 times faster on larger data.
 We report what this reveals about recursive queries as a target for machine learning.

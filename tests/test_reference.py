@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Compare the SQL trees node by node with an independent brute-force implementation."""
-import argparse, csv, math, random, shutil, sys, tempfile
+"""Compare the SQL trees node by node with an independent brute-force implementation.
+
+  tests/test_reference.py [engine ...]        default: all engines found
+"""
+import argparse, csv, math, random, sys, tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -40,8 +43,8 @@ def reference(rows, features, depth):
 
 def check(engine, name, rows, features, depth, ref, tmp):
     path = Path(tmp) / f"{name}-{depth}.csv"
-    args = argparse.Namespace(pgdatabase=run_dt.os.environ.get("PGDATABASE", "postgres"), umbra_threads=1)
-    tree, pred, _ = run_dt.run(engine, run_dt.script(engine, path, features, depth), args)
+    args = argparse.Namespace(pgdatabase=run_dt.os.environ.get("PGDATABASE", "postgres"), umbra_threads=int(run_dt.os.environ.get("PARALLEL", 1)))
+    tree, pred, _ = run_dt.evaluate(engine, path, features, depth, args)
     assert {n[0] for n in tree} == ref.keys(), "different nodes"
     for p, a, t, n, k in tree:
         ra, rt, rn, modes = ref[p]
@@ -70,7 +73,7 @@ def main():
         k, v = "ABCD"[:rnd.randint(1, 4)], rnd.choice([3, 10, 1000])
         rows = [(i, *(rnd.randrange(v) / 7 for _ in range(3)), rnd.choice(k)) for i in range(rnd.choice([50, 200, 400]))]
         cases.append((f"random{seed}", rows, ["x", "y", "z"], 20))
-    engines = [e for e in run_dt.BINARY if shutil.which(run_dt.BINARY[e])]
+    engines = sys.argv[1:] or run_dt.installed()
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(3) as pool:
         jobs = []
         for name, rows, F, depth in cases:
