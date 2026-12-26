@@ -31,24 +31,13 @@ The SQL text is shown next to the tree it trains. For every node, visitors can l
 see why a split was chosen, and replay the recursion level by level. These intermediate results are not simulated. The system computes them with the
 original SQL text, because the integer path that identifies a node also identifies its tuples. Visitors explore eight data sets
 or their own CSV files, place tuples to be classified, and take the statement along to run it unchanged in DuckDB or PostgreSQL.
+The demonstration is available at \url{https://maxemanuel.github.io/SQLroots/}.
 \end{abstract}
 \ccsdesc[500]{Information systems~Structured Query Language}
 \ccsdesc[300]{Computing methodologies~Classification and regression trees}
 % before submission: add the CCSXML block generated at https://dl.acm.org/ccs
 \keywords{recursive SQL, decision trees, in-database machine learning, query visualization}
 
-\begin{teaserfigure}\centering
-\begin{tikzpicture}
-\node[inner sep=0,draw=black!35](shot){\includegraphics[width=0.985\textwidth]{demo/interface.pdf}};
-\begin{scope}[shift={(shot.north west)},x={(shot.north east)},y={(shot.south west)}]
-\node[spot] at (0.172,0.112) {A}; \node[spot] at (0.205,0.180) {B}; \node[spot] at (0.527,0.657) {C}; \node[spot] at (0.876,0.104) {D};
-\end{scope}
-\end{tikzpicture}
-\caption{The interface after training on Iris with depth 3: settings and tuple to classify~\spot{A}, tree with replay~\spot{B}, details of the selected node~\spot{C},
-statement in parts~\spot{D}. Node~3 and part~7 are selected; the curves show the entropies that part~7 computes.}\label{fig:ui}
-\Description{Screenshot with three columns. Left: data set, class, features, maximum depth. Middle: a binary tree with nine nodes, below it two curves of the entropy
-over the threshold with a minimum each. Right: the SQL statement, split into numbered parts with an explanation.}
-\end{teaserfigure}
 \maketitle
 
 \section{Introduction}
@@ -192,7 +181,19 @@ cores (Intel Xeon, 2.1\,GHz). Training takes at most 0.21\,s, and the rows of a 
 explore without waiting. For 100\,000 rows with two features and depth~10, training takes 4.7\,s in the browser, compared to 3.0\,s in native DuckDB~1.4.3 with one thread and 1.4\,s with four.
 
 \section{Demonstration Scenarios}\label{sec:demo}
-We show the first scenario in about one minute. From then on, visitors choose the data, the nodes and the parts of the statement themselves. The scenarios are independent of each other, and
+\begin{figure*}[t]\centering
+\begin{tikzpicture}
+\node[inner sep=0,draw=black!35](shot){\includegraphics[width=0.985\textwidth]{demo/interface.pdf}};
+\begin{scope}[shift={(shot.north west)},x={(shot.north east)},y={(shot.south west)}]
+\node[spot] at (0.172,0.112) {A}; \node[spot] at (0.205,0.180) {B}; \node[spot] at (0.527,0.657) {C}; \node[spot] at (0.876,0.104) {D};
+\end{scope}
+\end{tikzpicture}
+\caption{The interface after training on Iris with depth 3: settings and tuple to classify~\spot{A}, tree with replay~\spot{B}, details of the selected node~\spot{C},
+statement in parts~\spot{D}. Node~3 and part~7 are selected; the curves show the entropies that part~7 computes.}\label{fig:ui}
+\Description{Screenshot with three columns. Left: data set, class, features, maximum depth. Middle: a binary tree with nine nodes, below it two curves of the entropy
+over the threshold with a minimum each. Right: the SQL statement, split into numbered parts with an explanation.}
+\end{figure*}
+Figure~\ref{fig:ui} shows the screen that the audience sees and controls. We show the first scenario in about one minute. From then on, visitors choose the data, the nodes and the parts of the statement themselves. The scenarios are independent of each other, and
 the demonstration needs no network connection.
 
 \paragraph{S1: Watch a query grow a tree.} We open Iris and press \ui{Replay}. The root appears with all 150~tuples, not split yet. With each iteration, the page runs through the parts 3 to 10 next to the
@@ -248,7 +249,7 @@ A recursive query need not be a black box. By encoding nodes as paths, one SQL s
 The demonstration invites visitors to take this statement apart, to break it with difficult data, and to run it on their own system. Categorical features, pruning and ensembles are future work.
 
 \begin{acks}
-[Draft notes. (1)~Add the public address of the demonstration and, if available, of a video to the abstract. (2)~ACM requires disclosing generative AI: the query, the web interface, the measurements
+[Draft notes. (1)~Add the address of a video to the abstract, if available. (2)~ACM requires disclosing generative AI: the query, the web interface, the measurements
 and this text were drafted with Claude Code and have to be reviewed by the authors before submission.]
 \end{acks}
 \bibliographystyle{ACM-Reference-Format}

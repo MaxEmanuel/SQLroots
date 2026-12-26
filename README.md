@@ -30,7 +30,8 @@ Nodes are integers: root `1`, children `2p` (left) and `2p + 1` (right), so left
 ## Web interface
 
 `web/` is an interactive demonstration: DuckDB-Wasm runs the two SQL files in the browser, without a database server
-and without network access once the page is loaded.
+and without network access once the page is loaded. Address: <https://maxemanuel.github.io/SQLroots/>, updated from `main`
+by `.github/workflows/pages.yml`.
 
 ```
 cd web
