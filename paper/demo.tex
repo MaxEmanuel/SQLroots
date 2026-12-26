@@ -121,10 +121,12 @@ For $n$ tuples, $n_c$ of them in class $c$, the entropy satisfies $n\cdot H=f(n)
 If the $k$-th tuple of class $c$ moves from the right to the left side of the threshold, only the terms of its own class change. Both sides are thus running
 sums over one value per tuple, independently of the number of classes.
 
-\paragraph{Portability and performance.} The same text runs in DuckDB~\cite{DBLP:conf/sigmod/RaasveldtM19}, PostgreSQL and Umbra~\cite{DBLP:conf/cidr/NeumannF20}. This took more care than expected: the arguments of logarithms need guards, because
-a system may evaluate them before the filter that excludes zero, and PostgreSQL needed help with the join order inside the recursion, which reduced the training on 20\,000~tuples from 34\,s to 6\,s.
-The aim is not speed. On a laptop, DuckDB~2.0.0 trains on one million rows with two features in 21\,s. One statement performs similarly to separate statements per level,
-and scikit-learn is 4 to 12 times faster from 100\,000 rows on, at equal training accuracy on the Covertype data. What is gained is a declarative text that needs no driver, and a demanding test for
+\paragraph{Portability and performance.} The same text runs in DuckDB~\cite{DBLP:conf/sigmod/RaasveldtM19}, PostgreSQL, Umbra~\cite{DBLP:conf/cidr/NeumannF20} and
+TardisDB~\cite{DBLP:conf/sigmod/SchuleSBK021}, and in LingoDB~\cite{DBLP:journals/pvldb/JungmairKG22} after we added the missing functions. This took more care than expected: the arguments of
+logarithms need guards, because a system may evaluate them before the filter that excludes zero, and PostgreSQL needed help with the join order inside the recursion, which reduced the training on
+20\,000~tuples with two features from 5.8\,s to 2.3\,s.
+The aim is not speed. On a server with 16~threads, DuckDB~2.0.0 trains on one million rows with two features in 7.6\,s. One statement performs similarly to separate statements per level,
+and scikit-learn is 3 to 5 times faster from 100\,000 rows on, at equal training accuracy on the Covertype data. What is gained is a declarative text that needs no driver, and a demanding test for
 recursion in database systems.
 
 \section{System Overview}\label{sec:system}

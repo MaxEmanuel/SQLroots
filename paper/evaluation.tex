@@ -1,31 +1,37 @@
 \begin{figure*}[t]\centering
 \input{figure}
-\caption{Training time for synthetic data (log scale). Missing points: over 60\,s, or the previous size took over 15\,s.}\label{fig:time}
+\caption{Training time for synthetic data (log scale). DuckDB and Umbra use 16~threads unless noted. Missing points: over 60\,s, or the previous point took over 15\,s.}\label{fig:time}
 \end{figure*}
-\begin{table}[t]\centering\small\setlength{\tabcolsep}{3.5pt}
-\caption{Covertype, ten numerical features, seven classes, depth 10.}\label{tab:cov}
+\begin{table}[t]\centering\small
+\caption{Training time in seconds and accuracy for Covertype (ten numerical features, seven classes, depth 10).}\label{tab:cov}
 \input{table}
 \end{table}
 
-\paragraph{Setup.} We use DuckDB~2.0.0~\cite{DBLP:conf/sigmod/RaasveldtM19}, PostgreSQL~18.6 and an Umbra~\cite{DBLP:conf/cidr/NeumannF20} build from 2021 or earlier on a laptop (Intel
-Core i7-7700HQ, 4~cores, 16\,GB). Umbra runs on one thread (\S\ref{sec:lessons}). We measure the training statement only and report the median of up to three
-runs. Loading is excluded for all systems, as is the transfer of the data to scikit-learn~1.10, which uses one thread. The synthetic data has two
+\paragraph{Setup.} We use DuckDB~2.0.0~\cite{DBLP:conf/sigmod/RaasveldtM19}, PostgreSQL~18.6, Umbra~26.11~\cite{DBLP:conf/cidr/NeumannF20},
+TardisDB~\cite{DBLP:conf/sigmod/SchuleSBK021}, LingoDB~\cite{DBLP:journals/pvldb/JungmairKG22} with our extension (\S\ref{sec:lessons}), and CUDACodeGeneral, which generates
+code for the GPU. CUDACodeGeneral runs a rewritten query, the others the same text; for TardisDB, we show a faster rewrite unless noted. The machine has an Intel Xeon W-2295,
+128\,GB of main memory and an NVIDIA RTX~A2000 (12\,GB). All systems are pinned to 16 of the 18~cores. We measure the training statement only,
+including its compilation, and report the median of up to three
+runs. Loading is excluded for all systems, as is the transfer of the data to scikit-learn~1.9.1, which uses one thread. The synthetic data has two
 classes separated by $x_1+x_2>1$ with 5\,\% label noise; further features are noise. \emph{Level-wise} executes the
-body of our recursion as one \texttt{INSERT} per level.
+body of our recursion as one \texttt{INSERT} per level in DuckDB.
 
-\paragraph{Scalability.} Figure~\ref{fig:time} (left) varies the number of rows. In DuckDB, the query takes 0.13\,s for 3\,000 rows, 1.6\,s for 100\,000 and 21\,s
-for one million, so ten times the rows take 13~times as long, which is
-plausible for a split search dominated by sorting.
+\paragraph{Scalability.} Figure~\ref{fig:time} (left) varies the number of rows. In DuckDB, the query takes 0.23\,s for 3\,000 rows, 1.7\,s for 100\,000 and 7.6\,s
+for one million. DuckDB gains more from 16~threads the larger the input is, up to a factor of 5.4; for 3\,000 rows and fewer, one thread is faster.
 
-\paragraph{One statement or many.} Recursion is not a performance gain by itself. The level-wise variant takes between 0.9 and 1.7~times as long
-as the single query, with no clear trend for larger inputs.
+\paragraph{One statement or many.} Recursion is not a performance gain by itself. The level-wise variant takes between 0.9 and 1.5~times as long
+as the single query, and the difference shrinks for larger inputs.
 The benefit is that the system needs no driver and no temporary tables.
 
-\paragraph{Systems.} DuckDB gains a factor of up to 2.8 from eight hardware threads. From 10\,000 rows on, PostgreSQL is 6 to 12~times slower than DuckDB. Umbra is the fastest database system for
-1\,000 rows, but its time grows superlinearly (1.7\,s for 10\,000 and 14.3\,s for 30\,000 rows); we have not identified the cause.
-Time grows about linearly with the number of features, and with depth until many tuples have reached leaves.
+\paragraph{Systems.} For 1\,000 rows, PostgreSQL and Umbra are the fastest database systems; from 3\,000 rows on, it is DuckDB.
+LingoDB executes recursive queries on one thread and needs about as long as DuckDB on one thread (43\,s and 41\,s for one million rows).
+Without our extension, its rewritten query is equally fast for two features, but slower for 32 (18.5\,s instead of 10.3\,s).
+From 10\,000 rows on, PostgreSQL is 4 to 9~times and TardisDB 4 to 16~times slower than DuckDB.
+The unchanged text takes TardisDB 1.7 (1\,000 rows) to 6.2~times (Covertype, 10\,000 rows) as long as the rewrite. CUDACodeGeneral is 8 to 14~times slower than DuckDB despite the GPU, and
+its time grows by about 1.9\,s per level for 100\,000 rows. Umbra takes 13.0\,s for depth~1 and only
+15.8\,s for depth~20, for a reason we have not identified.
 
 \paragraph{Comparison to scikit-learn.} On Covertype\footnote{\url{https://doi.org/10.24432/C50K5N}} (Table~\ref{tab:cov}), the training accuracies agree within 0.02~percentage points. With at
-least 100\,000 rows, scikit-learn is 4 to 12~times faster than DuckDB with all threads. It runs a compiled, specialized loop over in-memory arrays, whereas
-our query unpivots the features and sorts, joins and materializes the active tuples in every iteration. In-database training by recursion thus pays off only if extraction is
-expensive or undesired, not because of its raw speed.
+least 100\,000 rows, scikit-learn is 3 to 5~times faster than DuckDB with all threads. It runs a compiled, specialized loop over in-memory arrays, whereas
+our query unpivots the features and sorts, joins and materializes the active tuples in every iteration. Training by recursion thus pays off only if extraction is
+expensive or undesired.
