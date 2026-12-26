@@ -1,0 +1,256 @@
+% DRAFT of a demonstration proposal. Build: latexmk -pdf demo.tex
+% Format of the SIGMOD 2027 call: at most four US letter pages including references, 9pt, not anonymous.
+\documentclass[sigconf,9pt]{acmart}
+\usepackage{listings,booktabs,tikz}
+\usetikzlibrary{positioning,fit}
+\lstset{language=SQL,basicstyle=\ttfamily\scriptsize,keywordstyle=\bfseries,columns=fullflexible,
+  morekeywords={RECURSIVE,OVER,PARTITION,LEAD,ROW_NUMBER,LN,FLOOR,CASE,WHEN,THEN,ELSE,END,WITH,WINDOW,WITHIN,MODE,USING},
+  deletekeywords={PATH,NEXT,CLASS,TARGET,LONG,ACTIVE,COUNTED},
+  escapechar=!,keepspaces=true,frame=tb,captionpos=b,aboveskip=4pt,belowskip=2pt}
+\newcommand{\ui}[1]{\textsf{#1}}                              % labels of the interface
+\newcommand{\partno}[1]{\hfill{\rmfamily\footnotesize\textcircled{\scriptsize #1}}} % parts of the statement
+\DeclareRobustCommand{\spot}[1]{\tikz[baseline=(k.base)]\node[spot](k){#1};}
+\tikzset{spot/.style={circle,fill=black,text=white,inner sep=0pt,minimum size=9pt,font=\sffamily\bfseries\scriptsize}}
+
+\copyrightyear{2027}\acmYear{2027}\setcopyright{acmlicensed}
+\acmConference[SIGMOD-Companion '27]{Companion of the 2027 International Conference on Management of Data}{June 13--18, 2027}{Huntington Beach, CA, USA}
+\acmDOI{XXXXXXX.XXXXXXX}\acmISBN{978-X-XXXX-XXXX-X/2027/06}
+
+\begin{document}
+\title{One Tree, One Query, Step by Step: Demonstrating Decision Tree Training in Recursive SQL}
+\author{Maximilian E. Sch\"ule}
+% \orcid{}   required by the call for every author
+% \email{}
+\affiliation{\institution{University of Bamberg}\city{Bamberg}\country{Germany}}
+
+\begin{abstract}
+One recursive SQL statement can train a complete decision tree, without a driver program and without temporary tables.
+Such a statement is compact, but hard to follow: the database returns the finished tree and hides every step that led to it.
+We demonstrate an interactive system that runs the statement in the web browser and opens it up.
+The SQL text is shown next to the tree it trains. For every node, visitors can look at the result of each part of the statement,
+see why a split was chosen, and replay the recursion level by level. These intermediate results are not simulated. The system computes them with the
+original SQL text, because the integer path that identifies a node also identifies its tuples. Visitors explore eight data sets
+or their own CSV files, place tuples to be classified, and take the statement along to run it unchanged in DuckDB or PostgreSQL.
+\end{abstract}
+\ccsdesc[500]{Information systems~Structured Query Language}
+\ccsdesc[300]{Computing methodologies~Classification and regression trees}
+% before submission: add the CCSXML block generated at https://dl.acm.org/ccs
+\keywords{recursive SQL, decision trees, in-database machine learning, query visualization}
+
+\begin{teaserfigure}\centering
+\begin{tikzpicture}
+\node[inner sep=0,draw=black!35](shot){\includegraphics[width=0.985\textwidth]{demo/interface.pdf}};
+\begin{scope}[shift={(shot.north west)},x={(shot.north east)},y={(shot.south west)}]
+\node[spot] at (0.172,0.112) {A}; \node[spot] at (0.205,0.180) {B}; \node[spot] at (0.527,0.657) {C}; \node[spot] at (0.876,0.104) {D};
+\end{scope}
+\end{tikzpicture}
+\caption{The interface after training on Iris with depth 3: settings and tuple to classify~\spot{A}, tree with replay~\spot{B}, details of the selected node~\spot{C},
+statement in parts~\spot{D}. Node~3 and part~7 are selected; the curves show the entropies that part~7 computes.}\label{fig:ui}
+\Description{Screenshot with three columns. Left: data set, class, features, maximum depth. Middle: a binary tree with nine nodes, below it two curves of the entropy
+over the threshold with a minimum each. Right: the SQL statement, split into numbered parts with an explanation.}
+\end{teaserfigure}
+\maketitle
+
+\section{Introduction}
+Decision trees are often trained on data that already resides in a relational database system. The split search maps well to SQL
+aggregation~\cite{DBLP:conf/icde/ChaudhuriFB99,DBLP:conf/cikm/SattlerD01,DBLP:journals/pvldb/HuangSL023}, but growing the tree is iterative. Existing approaches
+therefore drive the database from outside: a program issues queries per node or level and keeps the state in temporary tables.
+We show that this driver is not needed. Following earlier work on recursive SQL for iterative
+algorithms~\cite{DBLP:conf/ssdbm/SchuleK022,DBLP:journals/dpd/SchuleLSKNG22} and on the evaluation of trained trees in SQL~\cite{DBLP:conf/btw/WolfschmidtS25},
+we express the complete training as \emph{one} recursive query with one iteration per level.
+
+The price is that nobody sees what happens inside. The query chains window functions over window functions within a recursion, and the database returns only
+the finished tree. To understand or debug it, one has to cut the statement apart by hand and rebuild the state of an iteration for every step.
+We therefore demonstrate a system that lets the audience look into the running example at any node, in any part of the statement. It contributes:
+\begin{itemize}
+\item a \emph{single recursive query} that trains entropy-based trees for numerical features and any number of classes (\S\ref{sec:query});
+\item \emph{intermediate results for every node} that the original SQL text computes on demand, without instrumenting the query
+  or logging its iterations (\S\ref{sec:system});
+\item \emph{linked views} of statement, tree, split search and data, which run entirely in the browser (\S\ref{sec:system});
+\item five \emph{demonstration scenarios} that visitors can steer themselves (\S\ref{sec:demo}).
+\end{itemize}
+The demonstration addresses system developers, for whom the statement is a compact test case of windows within recursion; teachers and
+students of database and machine learning courses; and practitioners who want to see how far plain SQL reaches.
+Everything described here is implemented. The system has not been demonstrated before.
+
+\section{Tree Training in One Query}\label{sec:query}
+The input is a table \texttt{Data(id, $x_1,\dots,x_m$, class)} without \texttt{NULL}s. Every impure node is split by the predicate $x_j<t$ that minimizes the
+weighted entropy of its children, until all nodes are pure, no split exists, or a maximum depth is reached. Listing~\ref{lst:query} shows the query.
+
+\begin{lstlisting}[caption={The training query with the part numbers of the interface. $f(x)=x\ln x$ with $f(0)=0$ and the choice of the midpoint are abbreviated.},label=lst:query,float=t]
+WITH RECURSIVE long(id, attr, val) AS (...),!\partno{1}!
+rec(path, id, class, attr, thr) AS (
+  SELECT 1, id, class, NULL, NULL FROM Data!\partno{2}!
+ UNION ALL (WITH
+  active AS (!\partno{3}!
+    SELECT path, id, class FROM rec WHERE path < 2^maxdepth),
+  counted AS (SELECT a.path, l.attr, l.val,!\partno{4}!
+      ROW_NUMBER() OVER (PARTITION BY a.path, l.attr, a.class
+                         ORDER BY l.val) AS k,
+      COUNT(*) OVER (PARTITION BY a.path,l.attr,a.class) AS nc,
+      COUNT(*) OVER (PARTITION BY a.path,l.attr) AS n
+    FROM active a JOIN long l ON l.id = a.id),
+  delta AS (SELECT path, attr, val, n,!\partno{5}!
+      f(k) - f(k-1) AS dl, f(nc-k+1) - f(nc-k) AS dr
+    FROM counted WHERE nc < n),
+  running AS (SELECT path, attr, val, n,!\partno{6}!
+      LEAD(val) OVER w AS next, COUNT(*) OVER w AS nl,
+      SUM(dl) OVER w AS sl, SUM(dr) OVER (PARTITION BY
+        path, attr) - SUM(dr) OVER w AS sr
+    FROM delta
+    WINDOW w AS (PARTITION BY path, attr ORDER BY val)),
+  candidates AS (SELECT path, attr, (val+next)/2 AS thr,!\partno{7}!
+      FLOOR((f(nl) - sl + f(n-nl) - sr)
+            / (n * LN(2)) * 1e9 + 0.5) AS entropy
+    FROM running WHERE next > val),
+  best AS (SELECT path, attr, thr, ROW_NUMBER() OVER (!\partno{8}!
+      PARTITION BY path ORDER BY entropy, attr, thr) AS rank
+    FROM candidates),
+  target AS (SELECT a.path, a.id, a.class, b.attr, b.thr!\partno{9}!
+    FROM active a JOIN best b ON a.path = b.path
+    WHERE b.rank = 1)
+  SELECT 2*t.path + CASE WHEN l.val < t.thr!\partno{10}!
+                         THEN 0 ELSE 1 END,
+         t.id, t.class, t.attr, t.thr
+  FROM target t JOIN long l ON l.id=t.id AND l.attr=t.attr)),
+nodes AS (SELECT path, COUNT(*) AS n, MODE()!\partno{11}!
+    WITHIN GROUP (ORDER BY class) AS class
+  FROM rec GROUP BY path),
+splits AS (SELECT path >> 1 AS path, MIN(attr) AS attr,!\partno{12}!
+    MIN(thr) AS thr FROM rec WHERE path > 1 GROUP BY path >> 1)
+SELECT * FROM nodes LEFT JOIN splits USING (path)!\partno{13}!
+\end{lstlisting}
+
+\paragraph{One relation for tuples and tree.} A recursive table is a single relation, but training maintains two: the assignment of tuples to nodes and
+the tree. We merge them. Nodes are integers: the root is $1$, the children of $p$ are $2p$ and $2p+1$. The relation
+\texttt{rec} holds one row per tuple and level with the current node of the tuple and the split \emph{of the parent}, that is, the reason why the tuple
+is there. After the recursion, grouping by \texttt{path} yields the nodes and grouping by \texttt{path >{}> 1} yields the splits. Tuples in leaves
+have no successors, so the recursion ends by itself.
+
+\paragraph{Split search with window functions.} Joining thresholds with tuples would be quadratic. Instead, we sort once per node and feature.
+For $n$ tuples, $n_c$ of them in class $c$, the entropy satisfies $n\cdot H=f(n)-\sum_c f(n_c)$ up to the base of the logarithm.
+If the $k$-th tuple of class $c$ moves from the right to the left side of the threshold, only the terms of its own class change. Both sides are thus running
+sums over one value per tuple, independently of the number of classes.
+
+\paragraph{Portability and performance.} The same text runs in DuckDB~\cite{DBLP:conf/sigmod/RaasveldtM19}, PostgreSQL and Umbra~\cite{DBLP:conf/cidr/NeumannF20}. This took more care than expected: the arguments of logarithms need guards, because
+a system may evaluate them before the filter that excludes zero, and PostgreSQL needed help with the join order inside the recursion, which reduced the training on 20\,000~tuples from 34\,s to 6\,s.
+The aim is not speed. On a laptop, DuckDB~2.0.0 trains on one million rows with two features in 21\,s. One statement performs similarly to separate statements per level,
+and scikit-learn is 4 to 12 times faster from 100\,000 rows on, at equal training accuracy on the Covertype data. What is gained is a declarative text that needs no driver, and a demanding test for
+recursion in database systems.
+
+\section{System Overview}\label{sec:system}
+\begin{figure}\centering\sffamily\footnotesize
+\begin{tikzpicture}[box/.style={draw,rounded corners=1.5pt,align=center,minimum height=7mm,inner sep=2pt},>=stealth,note/.style={font=\sffamily\scriptsize,align=center,inner sep=1.5pt}]
+\node[box,minimum width=14mm](sql){SQL files\\[-2pt]{\scriptsize\strut train, inference}};
+\node[box,minimum width=16mm,right=5mm of sql](build){Statement\\[-1pt]builder};
+\node[box,minimum width=18mm,right=7mm of build](db){DuckDB-Wasm\\[-2pt]{\scriptsize\strut Data, tree, leaf}};
+\node[box,minimum width=13mm,right=5mm of db](csv){Examples,\\[-1pt]CSV files};
+\node[box,minimum width=16mm,below=8mm of build](parts){Parts of the\\[-1pt]statement};
+\node[box,minimum width=18mm,below=8mm of db](views){Tree, charts,\\[-1pt]result tables};
+\draw[->] (sql) -- (build); \draw[->] (csv) -- (db);
+\draw[->] (build) -- node[note,above]{SQL} (db); \draw[->] (build) -- (parts);
+\draw[->] (db) -- node[note,right]{rows} (views); \draw[->] (views) -- node[note,below]{node} (parts);
+\draw[->] (parts.north east) -- node[note,pos=0.45,above left=-2.5pt]{part} (db.south west);
+\node[draw,dashed,rounded corners=2pt,fit=(build)(db)(parts)(views),inner xsep=2mm,inner ysep=2.5mm,label={[note]below:Browser}]{};
+\end{tikzpicture}
+\caption{Architecture. Statement, database and views share one browser tab.}\label{fig:arch}
+\Description{Diagram: a statement builder reads two SQL files, sends SQL to DuckDB-Wasm, and splits the statement into parts. The database returns rows to the views.
+Selecting a node or a part sends a query for this part and node to the database.}
+\end{figure}
+
+\paragraph{Architecture.} The system is a static web page, shown in Figure~\ref{fig:arch}. DuckDB~1.4.3 runs inside the browser, compiled to
+WebAssembly~\cite{DBLP:journals/pvldb/KohnMRMN22}. There is no server, and files of visitors stay on the machine. The training and inference queries are the files we also use for our experiments on other
+systems; the page only inserts the list of features and the maximum depth.
+
+\paragraph{Looking into the recursion.} SQL offers no access to the state of an iteration. Debuggers such as Habitat~\cite{DBLP:conf/sigmod/DietrichG15}
+instrument the query for this purpose. We use a property of our encoding instead: in binary, the path of a node is a prefix of the paths of all its descendants. The
+leaf of each tuple, which the inference query computes once after the training, thus determines the tuples of \emph{every} node. When a visitor selects node~$p$ and a part of the statement, the system
+replaces the contents of \texttt{rec} by the tuples whose leaf has the prefix~$p$ and evaluates the unmodified text of the iteration up to this part. As an iteration partitions all windows by \texttt{path}, the result for a node does not depend on the other nodes of its level. We verified that this evaluation reproduces the split of the training for all 236~nodes of
+the eight examples.
+
+\paragraph{Linked views.} The statement is divided into the 13 parts of Listing~\ref{lst:query}, each with a one-sentence explanation. A click on a part shows its rows for the selected node. The same results
+feed the charts: \ui{Split search} plots the entropy over the thresholds of each feature, with the tuples below, and \ui{Data space} draws the regions of the tree for two features.
+\ui{Replay} reveals the tree one iteration at a time and marks the parts 3 to 10 while they apply; the query itself has run once, without interruption.
+
+\begin{table}\centering\small\setlength{\tabcolsep}{4pt}
+\caption{The examples of the demonstration. Training time in the browser, median of seven runs.}\label{tab:examples}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+Example & Rows & Features & Depth & Nodes & Accuracy & Time\\\midrule
+Iris & 150 & 4 & 5 & 17 & 100.0\,\% & 59\,ms\\
+Weather & 14 & 6 & 3 & 9 & 100.0\,\% & 39\,ms\\
+Penguins & 342 & 4 & 5 & 23 & 99.7\,\% & 56\,ms\\
+Wine & 178 & 13 & 4 & 15 & 100.0\,\% & 65\,ms\\
+Breast cancer & 569 & 30 & 5 & 33 & 99.4\,\% & 210\,ms\\
+XOR & 600 & 2 & 4 & 15 & 100.0\,\% & 36\,ms\\
+Circle & 600 & 2 & 6 & 27 & 97.5\,\% & 45\,ms\\
+Noisy diagonal & 1\,000 & 2 & 6 & 97 & 94.8\,\% & 70\,ms\\
+\bottomrule\end{tabular}
+\end{table}
+
+\paragraph{Response times.} Table~\ref{tab:examples} lists the examples with the depth of the trained tree and the accuracy on the training data. We measured in Chromium on a virtual machine with four
+cores (Intel Xeon, 2.1\,GHz). Training takes at most 0.21\,s, and the rows of a part appear within 0.1\,s even for the root, so that visitors can
+explore without waiting. For 100\,000 rows with two features and depth~10, training takes 4.7\,s in the browser, compared to 3.0\,s in native DuckDB~1.4.3 with one thread and 1.4\,s with four.
+
+\section{Demonstration Scenarios}\label{sec:demo}
+We show the first scenario in about one minute. From then on, visitors choose the data, the nodes and the parts of the statement themselves. The scenarios are independent of each other, and
+the demonstration needs no network connection.
+
+\paragraph{S1: Watch a query grow a tree.} We open Iris and press \ui{Replay}. The root appears with all 150~tuples, not split yet. With each iteration, the page runs through the parts 3 to 10 next to the
+tree, and the next level appears. The first iteration separates one species completely, so the second moves only 100~tuples on, and the fifth and last only~3.
+Visitors step back and forth and see that the statement contains no loop over nodes: one iteration splits all nodes of a level at once.
+They also see why the recursion ends without a condition, as pure nodes disappear in part~5.
+
+\paragraph{S2: Why this split?} Visitors select a node, for example node~3 in Figure~\ref{fig:ui} with its 100~tuples. \ui{Split search} shows that \texttt{petal\_width < 1.75} has the lowest entropy (0.310),
+ahead of \texttt{petal\_length < 4.75} (0.343). They then follow the numbers through the statement: part~4 counts per class, part~5 turns each tuple into two differences, part~6 adds them up, and part~7
+rates 90~thresholds, whose minimum is the value in the chart. The root holds a surprise: \texttt{petal\_length < 2.45} and \texttt{petal\_width < 0.8} are \emph{equally} good, with an entropy of exactly $2/3$.
+This is where we explain a lesson from porting the query: ties need a rule. Part~7 rounds the entropy, and part~8 orders equal values by name and threshold.
+If we remove the rounding, floating-point noise decides. PostgreSQL and DuckDB then return different trees for the noisy diagonal, and DuckDB with several threads may even change a split
+of Iris or Wine from one run to the next.
+
+\begin{figure}\centering\small
+\begin{tabular}{@{}c@{\hspace{3mm}}c@{}}
+\includegraphics[width=0.47\columnwidth]{demo/entropy-iris.pdf} & \includegraphics[width=0.47\columnwidth]{demo/entropy-xor.pdf}\\[-1pt]
+(a) Iris, \texttt{petal\_length} & (b) XOR, $x$\\[4pt]
+\includegraphics[width=0.47\columnwidth]{demo/diagonal-6.pdf} & \includegraphics[width=0.47\columnwidth]{demo/diagonal-20.pdf}\\[-1pt]
+(c) Noisy diagonal, depth 6 & (d) Noisy diagonal, depth 20
+\end{tabular}
+\caption{Views from S2 and S3. Top: entropy over the threshold at the root, dashed before the split, with the tuples below. Bottom: regions of the tree.}\label{fig:scenarios}
+\Description{Four charts. The entropy curve of Iris has a clear minimum, the one of XOR is flat. The regions of the noisy diagonal are coarse at depth 6; at depth 20, additional narrow regions surround single points.}
+\end{figure}
+
+\paragraph{S3: When greedy training goes wrong.} Two generated data sets show limits of the method rather than of SQL. For \emph{XOR}, no single split helps: the curves at the root are flat
+(Figure~\ref{fig:scenarios}b), the best entropy is 0.993 instead of 1, and the tree needs 15~nodes where 7 would do. For the \emph{noisy diagonal}, 5\,\% of the points have the wrong class. Visitors raise the maximum depth
+from 6 to 20 and watch how the tree grows from 97 to 251~nodes and from 94.8\,\% to 100\,\% training accuracy, by fencing in single noisy points (Figure~\ref{fig:scenarios}d). The recursion stops at
+level~18, before it reaches the limit.
+
+\paragraph{S4: Follow a tuple.} Visitors click into \ui{Data space} or move sliders to place a tuple. The path from the root to its leaf lights up, and \ui{Classify} shows the inference statement with these values.
+It is recursive, too: its walk through the paths, such as 1, 3, 6, 12, 24, is visible as a table with one row per level. As the binary form of a path spells out the decisions, visitors can read
+the way to the leaf from the number alone: $24=11000_2$ is once right, then three times left.
+
+\paragraph{S5: Your data, your system.} Visitors open a CSV file of their own and select the class and the features. We compare the statement for Iris with the one for \emph{breast cancer} and its 30~features: only the list in
+part~1 differs, although part~7 now rates 15\,310 instead of 119~thresholds at the root. Finally, visitors copy the training statement and paste it into the shells of DuckDB and PostgreSQL on our laptop, where the example tables are loaded.
+For all eight examples, PostgreSQL~16 and native DuckDB return exactly the tree of the browser, including thresholds and counts.
+
+\section{Related Work}
+Previous approaches count class frequencies in the database while a client builds the tree~\cite{DBLP:conf/icde/ChaudhuriFB99}, add dedicated primitives~\cite{DBLP:conf/cikm/SattlerD01},
+or use user-defined functions with a driver~\cite{DBLP:journals/pvldb/HellersteinRSWFGNWFLK12}. JoinBoost~\cite{DBLP:journals/pvldb/HuangSL023} trains trees and ensembles over normalized data with generated SQL; its Python compiler controls the growth of the tree.
+We ask whether the query itself can express this control flow. Recursive SQL has been used for data mining~\cite{DBLP:conf/ssdbm/SchuleK022} and gradient
+descent~\cite{DBLP:journals/dpd/SchuleLSKNG22}, but to the best of our knowledge not for the induction of decision trees.
+
+Habitat~\cite{DBLP:conf/sigmod/DietrichG15} observes marked subexpressions of arbitrary SQL queries, including recursive ones, and I-Rex~\cite{DBLP:journals/pvldb/MiaoCBDRY20} traces their evaluation interactively.
+These debuggers are general. We are specific to one algorithm, which allows us to connect each intermediate result with its meaning for the model: a point on a curve, a node, a region of the data.
+Tools such as BaobabView~\cite{DBLP:conf/ieeevast/ElzenW11} let experts construct and analyze decision trees visually, but do not address how a database computes them.
+Recursive queries themselves have been demonstrated with \texttt{USING KEY} in DuckDB~\cite{DBLP:conf/sigmod/BambergHG25}, which avoids collecting all intermediate rows. Our query also searches only the last level, but
+reads the splits from all of them, which makes it an interesting case for such extensions.
+
+\section{Conclusion}
+A recursive query need not be a black box. By encoding nodes as paths, one SQL statement trains a decision tree, and the same encoding lets us recompute any of its steps with the statement's own text.
+The demonstration invites visitors to take this statement apart, to break it with difficult data, and to run it on their own system. Categorical features, pruning and ensembles are future work.
+
+\begin{acks}
+[Draft notes. (1)~Add the public address of the demonstration and, if available, of a video to the abstract. (2)~ACM requires disclosing generative AI: the query, the web interface, the measurements
+and this text were drafted with Claude Code and have to be reviewed by the authors before submission.]
+\end{acks}
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{paper}
+\end{document}

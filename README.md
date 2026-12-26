@@ -12,7 +12,7 @@ The same text runs in DuckDB, PostgreSQL and Umbra. Follow-up to
 | `tests/test_reference.py` | node-by-node comparison with a brute-force implementation |
 | `bench/` | benchmarks and their results (`bench/results/*.csv`) |
 | `web/` | interactive demonstration in the browser with DuckDB-Wasm |
-| `paper/` | draft of a short paper; `latexmk -pdf paper.tex` |
+| `paper/` | drafts of a short paper (`paper.tex`) and of a demonstration paper (`demo.tex`); `latexmk -pdf paper.tex demo.tex` |
 | `data/iris.csv` | [Iris](https://archive.ics.uci.edu/dataset/53/iris) from the UCI repository, with an ID column |
 
 ```
@@ -21,6 +21,8 @@ The same text runs in DuckDB, PostgreSQL and Umbra. Follow-up to
 ./tests/test_reference.py
 ./bench/bench.py rows                   # needs scikit-learn for the comparison
 ./bench/bench.py covertype --covertype covtype.data.gz
+node bench/browser.mjs copied           # web interface, needs Playwright; the page must be running
+./bench/copied_sql.py copied            # the SQL copied from the page in native DuckDB and PostgreSQL
 ```
 
 Nodes are integers: root `1`, children `2p` (left) and `2p + 1` (right), so left-right-right-left is `10110b` = 22.
@@ -45,7 +47,7 @@ npm test                            # DuckDB-Wasm against the brute-force implem
 - The identifiers are translated to the names used in the paper (`ENGLISH` in `web/src/queries.js`);
   `sql/` remains the only source of the queries.
 - Rows with missing values are left out. DuckDB-Wasm uses one thread: 100 000 rows with 2 features and depth 10 take
-  about 5 s (measured in Node.js).
+  about 5 s (`bench/results/browser.csv`).
 
 | Example (`#name` in the URL) | Shows | Source |
 |---|---|---|

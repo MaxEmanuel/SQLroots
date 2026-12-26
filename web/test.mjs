@@ -112,20 +112,15 @@ test("rows with missing values are left out, IDs are row numbers", () => {
   assert.equal(train(["a", "b"], 20).size, 3);
 });
 
-test("the parts are the complete statement, in English, and run for single nodes", () => {
-  const { features, rows } = cases[2];
+// The page shows intermediate results by applying the text of one iteration to the tuples of one node.
+// This must give the split that the recursion found, for every node.
+cases.filter(({ name, depth }) => depth && !/[4-7]$/.test(name)).forEach(({ name, depth, features, rows }) => test(`parts for single nodes: ${name}, depth ${depth}`, () => {
   load(features, rows.map((r) => r.slice(1)), "label");
-  const tree = train(features, 20), training = sql.trainQuery(trainSql, features, 20);
-  const statement = training.slice(training.indexOf("WITH RECURSIVE\nlong("));
-  assert.equal(sql.trainingParts(training).map((part) => part.sql).join("\n"), statement);
-  const classify = sql.classifyQuery(inferenceSql, features, [5, 3, 4.9, 1.6]);
-  for (const text of [training, classify]) {
-    assert.doesNotMatch(text, new RegExp(`\\b(${Object.keys(sql.ENGLISH).join("|")})\\b`));
-  }
+  const tree = train(features, depth), training = sql.trainQuery(trainSql, features, depth);
   for (const [path, node] of tree) {
     const parent = path > 1n ? tree.get(path >> 1n) : null;
     const run = (id) => query(sql.partQuery(training, id, path, parent, 1000));
-    assert.equal(run("active").length, Number(node.n));
+    assert.equal(run("active").length, path < 2n ** BigInt(depth) ? Number(node.n) : 0); // no tuples below the last level
     const [best] = run("best"), next = run("descend");
     assert.equal(best?.attr ?? null, node.attr);
     assert.equal(best?.thr ?? null, node.thr);
@@ -137,6 +132,19 @@ test("the parts are the complete statement, in English, and run for single nodes
     }
     // the split has the lowest entropy of all thresholds
     assert.equal(Math.min(...curve.map((c) => c.entropy)), Number(run("candidates")[0].entropy) / 1e9);
+  }
+}));
+
+test("the parts are the complete statement, in English", () => {
+  const { features, rows } = cases[2];
+  load(features, rows.map((r) => r.slice(1)), "label");
+  const training = sql.trainQuery(trainSql, features, 20);
+  train(features, 20);
+  const statement = training.slice(training.indexOf("WITH RECURSIVE\nlong("));
+  assert.equal(sql.trainingParts(training).map((part) => part.sql).join("\n"), statement);
+  const classify = sql.classifyQuery(inferenceSql, features, [5, 3, 4.9, 1.6]);
+  for (const text of [training, classify]) {
+    assert.doesNotMatch(text, new RegExp(`\\b(${Object.keys(sql.ENGLISH).join("|")})\\b`));
   }
   for (const { id } of sql.trainingParts(training)) assert.ok(query(sql.partQuery(training, id, 1n, null, 5)).length);
   const walk = query(sql.walkQuery(classify, "walk")).map((r) => r.path);

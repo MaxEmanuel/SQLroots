@@ -43,7 +43,7 @@ async function load({ label, before, sql: statement, file, content }) {
     rowsRead = result.n;
     if (!rowsRead) throw new Error("The file contains no rows.");
     if (described.length < 2) throw new Error("The file has only one column. A class and at least one feature are needed.");
-    loadSql = statement;
+    loadSql = before ? `${before};\n\n${statement}` : statement; // the seed makes the points reproducible
     columns = described.map(({ column_name: name, column_type: type }, i) => ({
       name,
       boolean: Boolean(result[`b${i}`]),

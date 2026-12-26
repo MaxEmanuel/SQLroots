@@ -1,0 +1,11 @@
+data,rows,features,depth,nodes,training_accuracy_percent,train_ms,slowest_part_ms
+iris,150,4,5,17,100,59,35
+weather,14,6,3,9,100,39,19
+penguins,342,4,5,23,99.7,56,27
+wine,178,13,4,15,100,65,41
+breast-cancer,569,30,5,33,99.4,210,81
+xor,600,2,4,15,100,36,20
+circle,600,2,6,27,97.5,45,18
+diagonal,1000,2,6,97,94.8,70,20
+synthetic-10000,10000,2,10,571,96.2,455,50
+synthetic-100000,100000,2,10,1089,95,4700,374
