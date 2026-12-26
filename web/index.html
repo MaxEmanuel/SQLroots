@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>SQL decision trees</title>
+<meta name="claude:search" content="Interactive tool that trains a decision tree in the browser with one recursive SQL query in DuckDB-Wasm. Open a CSV file or use the Iris example, choose class, features and depth, explore the binary tree diagram, move sliders to classify a tuple and read the SQL. White page with black type; only the classes are coloured.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 3 3 13M8 3l5 10' stroke='gray' stroke-width='2'/><circle cx='8' cy='3' r='3'/><circle cx='3' cy='13' r='3' fill='%23257de0'/><circle cx='13' cy='13' r='3' fill='%23f47230'/></svg>">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<header>
+  <h1>Decision trees in one recursive SQL query</h1>
+  <p id="engine" role="status">Loading DuckDB</p>
+</header>
+
+<main>
+  <form id="settings">
+    <fieldset>
+      <legend>Data</legend>
+      <label for="example">Example</label>
+      <select id="example">
+        <option value="iris">Iris (150 rows)</option>
+        <option value="diagonal">Noisy diagonal (2,000 rows)</option>
+        <option value="file" hidden></option>
+      </select>
+      <label class="button" for="file">Open CSV file<input type="file" id="file" accept=".csv,.tsv,.txt,text/csv"></label>
+      <p class="hint">Or drop a file on the page. It is read in this tab and not uploaded.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Training</legend>
+      <label for="class">Class</label>
+      <select id="class"></select>
+      <span class="label" id="features-label">Features</span>
+      <ul id="features" role="group" aria-labelledby="features-label"></ul>
+      <label for="depth">Maximum depth <output id="depth-value" for="depth">5</output></label>
+      <input type="range" id="depth" min="0" max="20" value="5">
+      <button id="train" disabled>Train</button>
+    </fieldset>
+    <p id="notice" class="hint"></p>
+    <p id="error" role="alert"></p>
+  </form>
+
+  <section id="result" aria-label="Decision tree">
+    <div id="viewer">
+    <div id="bar">
+      <p id="summary" role="status"></p>
+      <div id="tools">
+        <button type="button" id="expand">Expand all</button>
+        <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+        <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" id="fit">Fit</button>
+      </div>
+    </div>
+    <ul id="legend" aria-label="Classes"></ul>
+    <div id="stage"><svg id="tree" aria-label="Binary decision tree"></svg><div id="tip" hidden></div></div>
+    </div>
+  </section>
+
+  <form id="classify">
+    <fieldset>
+      <legend>Classify a tuple</legend>
+      <div id="inputs"></div>
+      <button type="button" id="random">Take a random row</button>
+      <p id="prediction" role="status"></p>
+    </fieldset>
+  </form>
+
+  <section id="details">
+    <div role="tablist" aria-label="Details">
+      <button type="button" role="tab" id="tab-node" aria-controls="panel-node" aria-selected="true">Selected node</button>
+      <button type="button" role="tab" id="tab-all" aria-controls="panel-all" aria-selected="false" tabindex="-1">All nodes</button>
+      <button type="button" role="tab" id="tab-train" aria-controls="panel-train" aria-selected="false" tabindex="-1">Training SQL</button>
+      <button type="button" role="tab" id="tab-infer" aria-controls="panel-infer" aria-selected="false" tabindex="-1">Inference SQL</button>
+    </div>
+    <div role="tabpanel" id="panel-node" aria-labelledby="tab-node"></div>
+    <div role="tabpanel" id="panel-all" aria-labelledby="tab-all" hidden></div>
+    <div role="tabpanel" id="panel-train" aria-labelledby="tab-train" hidden><button type="button" class="copy">Copy</button><pre></pre></div>
+    <div role="tabpanel" id="panel-infer" aria-labelledby="tab-infer" hidden><button type="button" class="copy">Copy</button><pre></pre></div>
+  </section>
+</main>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
