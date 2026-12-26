@@ -9,7 +9,7 @@
 
 \paragraph{Setup.} We use DuckDB~2.0.0~\cite{DBLP:conf/sigmod/RaasveldtM19}, PostgreSQL~18.6, Umbra~26.11~\cite{DBLP:conf/cidr/NeumannF20},
 TardisDB~\cite{DBLP:conf/sigmod/SchuleSBK021}, LingoDB~\cite{DBLP:journals/pvldb/JungmairKG22} with our extension (\S\ref{sec:lessons}), and CUDACodeGeneral, which generates
-code for the GPU. TardisDB and CUDACodeGeneral run rewritten queries, the others the same text. The machine has an Intel Xeon W-2295,
+code for the GPU. CUDACodeGeneral runs a rewritten query, the others the same text; for TardisDB, we show a faster rewrite unless noted. The machine has an Intel Xeon W-2295,
 128\,GB of main memory and an NVIDIA RTX~A2000 (12\,GB). All systems are pinned to 16 of the 18~cores. We measure the training statement only,
 including its compilation, and report the median of up to three
 runs. Loading is excluded for all systems, as is the transfer of the data to scikit-learn~1.9.1, which uses one thread. The synthetic data has two
@@ -26,11 +26,12 @@ The benefit is that the system needs no driver and no temporary tables.
 \paragraph{Systems.} For 1\,000 rows, PostgreSQL and Umbra are the fastest database systems; from 3\,000 rows on, it is DuckDB.
 LingoDB executes recursive queries on one thread and needs about as long as DuckDB on one thread (43\,s and 41\,s for one million rows).
 Without our extension, its rewritten query is equally fast for two features, but slower for 32 (18.5\,s instead of 10.3\,s).
-From 10\,000 rows on, PostgreSQL is 4 to 9~times and TardisDB 5 to 16~times slower than DuckDB. CUDACodeGeneral does not benefit from the GPU: it is 8 to 14~times slower than DuckDB, and
-its time grows linearly with the depth, by about 1.9\,s per level for 100\,000 rows. Umbra takes 13.0\,s for depth~1 and only
-15.8\,s for depth~20, so that its time hardly depends on the number of iterations; we have not identified the cause.
+From 10\,000 rows on, PostgreSQL is 4 to 9~times and TardisDB 4 to 16~times slower than DuckDB.
+The unchanged text takes TardisDB 1.7 (1\,000 rows) to 6.2~times (Covertype, 10\,000 rows) as long as the rewrite. CUDACodeGeneral is 8 to 14~times slower than DuckDB despite the GPU, and
+its time grows by about 1.9\,s per level for 100\,000 rows. Umbra takes 13.0\,s for depth~1 and only
+15.8\,s for depth~20, for a reason we have not identified.
 
 \paragraph{Comparison to scikit-learn.} On Covertype\footnote{\url{https://doi.org/10.24432/C50K5N}} (Table~\ref{tab:cov}), the training accuracies agree within 0.02~percentage points. With at
 least 100\,000 rows, scikit-learn is 3 to 5~times faster than DuckDB with all threads. It runs a compiled, specialized loop over in-memory arrays, whereas
-our query unpivots the features and sorts, joins and materializes the active tuples in every iteration. In-database training by recursion thus pays off only if extraction is
-expensive or undesired, not because of its raw speed.
+our query unpivots the features and sorts, joins and materializes the active tuples in every iteration. Training by recursion thus pays off only if extraction is
+expensive or undesired.

@@ -5,7 +5,8 @@
 
 Writes DIR/<experiment>.csv: system, x, median seconds, runs, nodes, training accuracy, seconds of compilation
 (part of the time; only some systems report it). Commands of the systems: see run_dt.py.
-With LINGODB_EXTENDED=1 (dialects.py), LingoDB gets the unchanged query and is called lingodb-extended.
+With LINGODB_EXTENDED=1 or TARDISDB_EXTENDED=1 (dialects.py), the system gets the unchanged query and is
+called lingodb-extended or tardisdb-extended.
 Environment: CPUS, the cores to use, e.g. 2-17 (default: all). A run counts only if they are idle before and
 after it. DuckDB, Umbra, TardisDB and LingoDB get one thread per core. Needs scikit-learn for the comparison.
 """
@@ -199,7 +200,7 @@ def experiment(name, points, systems, out):
                 except (RuntimeError, subprocess.TimeoutExpired) as e:
                     sec = "timeout" if isinstance(e, subprocess.TimeoutExpired) else "failed"
                     print("   ", s, x, str(e)[-300:])
-                label = s + "-extended" if s == "lingodb" and os.environ.get("LINGODB_EXTENDED") else s
+                label = s + "-extended" if s in ("lingodb", "tardisdb") and os.environ.get(s.upper() + "_EXTENDED") else s
                 w.writerow([label, x, sec, len(times), n, acc, f"{statistics.median(comp):.4f}" if any(comp) else ""])
                 f.flush()
                 print(name, x, s, sec, n, acc, flush=True)

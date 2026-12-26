@@ -2,7 +2,8 @@ system,covertype,seconds,runs,nodes,accuracy,compile
 single-duckdb,10000,0.8570,3,971,0.8089,
 single-postgres,10000,3.9368,3,971,,
 single-umbra,10000,1.9590,3,971,,0.0234
-tardisdb,10000,3.9694,3,971,,0.3359
+tardisdb,10000,3.5902,3,971,,0.3120
+tardisdb-extended,10000,22.1407,1,971,,0.5523
 lingodb,10000,2.5018,3,971,,
 lingodb-extended,10000,2.1286,3,971,,
 codegeneral,10000,7.0925,3,971,,1.1222
@@ -11,7 +12,7 @@ sklearn,10000,0.0913,3,971,0.8091,
 single-duckdb,50000,1.8780,3,1303,0.7727,
 single-postgres,50000,17.2922,1,1303,,
 single-umbra,50000,8.4333,2,1303,,0.0173
-tardisdb,50000,17.5655,1,1303,,0.4047
+tardisdb,50000,17.3078,1,1303,,0.3836
 lingodb,50000,8.6372,2,1303,,
 lingodb-extended,50000,7.0741,3,1303,,
 codegeneral,50000,26.9733,1,1303,,1.3296

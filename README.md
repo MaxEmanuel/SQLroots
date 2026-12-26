@@ -2,8 +2,8 @@
 
 Trains an entropy-based decision tree (numerical features, any number of classes) with a single
 `WITH RECURSIVE` statement: one iteration per level, no working tables, no driver program.
-The same text runs in DuckDB, PostgreSQL and Umbra, and in LingoDB with our extension; TardisDB, the original
-LingoDB and CUDACodeGeneral (on the GPU) run the same algorithm after the rewrites in `dialects.py`. Follow-up to
+The same text runs in DuckDB, PostgreSQL, Umbra and TardisDB, and in LingoDB with our extension. The original
+LingoDB, CUDACodeGeneral (on the GPU) and older versions of TardisDB run the same algorithm after the rewrites in `dialects.py`. Follow-up to
 [Back to the Roots, BTW 2025](https://doi.org/10.18420/BTW2025-37).
 
 | Path | Content |
@@ -35,6 +35,10 @@ export CPUS=2-17 PARALLEL=16                                          # cores of
 
 With `LINGODB_EXTENDED=1`, `LINGODB` is a build with the added functions, and gets `sql/train.sql` unchanged
 (`lingodb-extended` in the results; `lingodb` is commit f98b015f with the rewritten query).
+
+Likewise, `TARDISDB_EXTENDED=1` gives TardisDB the unchanged query, which it runs since commit 5c99aba
+(`tardisdb-extended`; `tardisdb` is the rewritten query, both measured with commit 12d5ea1). It is slower: TardisDB
+writes every CTE of the recursive step to a temporary table and sorts for `ORDER BY ... OFFSET 0`.
 
 Build TardisDB, LingoDB and CUDACodeGeneral with `-DCMAKE_BUILD_TYPE=Release`. CUDACodeGeneral sets no build
 type itself and is not optimized without it (4.5 times slower for 10,000 rows).

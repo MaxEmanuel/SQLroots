@@ -123,10 +123,10 @@ Inference is a recursive query as well: starting from path~$1$, each iteration j
 \input{evaluation}
 
 \section{Portability Lessons}\label{sec:lessons}
-The query text is identical for DuckDB, PostgreSQL, Umbra and the extended LingoDB. Getting there exposed assumptions that are easy to miss:
+The query text is identical for DuckDB, PostgreSQL, Umbra, TardisDB and the extended LingoDB. Getting there exposed hidden assumptions:
 
-\emph{Missing functions.} TardisDB, LingoDB and CUDACodeGeneral all lack \texttt{>{}>}, \texttt{GREATEST} and \texttt{MODE}. TardisDB
-also has no \texttt{CASE}, and CUDACodeGeneral joins on integers only. All of this can be rewritten, e.g., \texttt{MODE} by ranking
+\emph{Missing functions.} LingoDB, CUDACodeGeneral and earlier versions of TardisDB lack \texttt{>{}>}, \texttt{GREATEST} and \texttt{MODE};
+CUDACodeGeneral also joins on integers only. All of this can be rewritten, e.g., \texttt{MODE} by ranking
 the class counts. In LingoDB, we added these functions, \texttt{LEAD}, \texttt{RANGE} frames
 with ties, and access to outer relations in the recursive step.
 
@@ -135,13 +135,15 @@ must be guarded instead.
 \emph{Rounding.} Equally good splits must not be decided by floating-point noise. Casting the entropy to
 \texttt{DECIMAL} was insufficient, as Umbra truncated where the other systems rounded, so that trees differed deep down; we round explicitly.
 \emph{Join order.} Cardinality estimates inside a recursion are poor. PostgreSQL may join the few best splits with all feature values
-on the attribute name first, producing far more intermediate tuples than needed. Computing \texttt{target} first, protected by
+on the attribute name first, producing far more tuples than needed. Computing \texttt{target} first, protected by
 \texttt{OFFSET 0}, reduced training on 20\,000 tuples with two features from 5.8\,s to 2.3\,s, but made no difference for four and eight features.
-\emph{Parallelism.} An Umbra build from 2021 returned wrong window counts inside the recursion when using
-multiple threads, which we noticed only by comparing trees across systems; version~26.11 is correct.
+\emph{Materialization.} TardisDB writes every CTE of the step to a temporary table and sorts for \texttt{OFFSET 0}; nesting
+most CTEs and omitting \texttt{OFFSET 0} reduced training on 10\,000 tuples from 8.2\,s to 3.0\,s.
+\emph{Parallelism.} An Umbra build from 2021 returned wrong window counts inside the recursion with
+multiple threads; version~26.11 is correct.
 
 We verified all trees node by node against a brute-force implementation on Iris with three depth limits and on twelve
-random data sets with one to four classes, on all six systems and on LingoDB with and without our extension.
+random data sets with one to four classes, on all six systems, with both queries for TardisDB and LingoDB.
 
 \section{Related Work}
 Early work pushes the counting of class frequencies into the database while a client builds the

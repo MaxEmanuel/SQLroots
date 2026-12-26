@@ -1,8 +1,9 @@
 """Rewrites of sql/train.sql for systems that cannot run its text unchanged.
 
-DuckDB, PostgreSQL and Umbra run train.sql as it is. TardisDB, LingoDB and CUDACodeGeneral lack some of
-its functions, so that the lists below replace them by equivalent expressions. The algorithm stays the
-same: one recursive query, one iteration per level, the same splits (tests/test_reference.py).
+DuckDB, PostgreSQL and Umbra run train.sql as it is. CUDACodeGeneral, LingoDB without our extension
+and TardisDB before commit 5c99aba lack some of its functions, so that the lists below replace them by
+equivalent expressions. The algorithm stays the same: one recursive query, one iteration per level, the same
+splits (tests/test_reference.py).
 Each replacement must match, so that a change of train.sql cannot silently break a variant.
 """
 import os, re
@@ -85,7 +86,11 @@ CHILD = "CASE WHEN d.wert < z.grenzwert THEN 0 ELSE 1 END"
 
 def tardisdb(sql):
     """No CASE, GREATEST, FLOOR, >>, MODE and quoted identifiers; CAST to BIGINT rounds. Every CTE of the
-    step is a query of its own that writes a temporary table: nesting them halves the time."""
+    step is a query of its own that writes a temporary table: nesting them halves the time.
+    With TARDISDB_EXTENDED=1, TARDISDB is a build since commit 5c99aba, which has these functions, and gets
+    the text unchanged."""
+    if os.environ.get("TARDISDB_EXTENDED"):
+        return sql
     return nest(plain(rewrite(sql, [
         MODE, SHIFT, ("ORDER BY a.id OFFSET 0", ""),
         ("GREATEST(k - 1, 1)", "ABS(k - 1.5) + 0.5"),            # max(m, 1) = |m - 1/2| + 1/2 for integers m >= 0

@@ -10,7 +10,7 @@ def load(n):
 STYLE = [("single-duckdb", "DuckDB", "blue,mark=*"), ("single-duckdb-1thread", "DuckDB (1 thread)", "blue,dashed,mark=o,mark options=solid"),
          ("single-umbra", "Umbra", "orange!90!black,mark=triangle*"), ("single-umbra-1thread", "Umbra (1 thread)", "orange!90!black,dashed,mark=triangle,mark options=solid"),
          ("single-postgres", "PostgreSQL", "red,mark=square*"),
-         ("lingodb-extended", "LingoDB (extended)", "violet,mark=diamond*"), ("tardisdb", "TardisDB", "green!50!black,mark=pentagon*"),
+         ("lingodb-extended", "LingoDB (extended)", "violet,mark=diamond*"), ("tardisdb", "TardisDB (rewrite)", "green!50!black,mark=pentagon*"),
          ("codegeneral", "CUDACodeGeneral (GPU)", "magenta!70!black,mark=star"),
          ("levelwise-duckdb", "DuckDB, level-wise", "teal,mark=x"),
          ("sklearn", "scikit-learn", "black,mark=+")]
@@ -29,7 +29,7 @@ LEG = "legend columns=5,legend style={font=\\small,draw=none},legend to name=leg
     + plot("depth", "Maximum depth (100\\,000 rows, 2 features)", "") + "\n\n\\ref{leg}\n")
 rows = {(r["system"], int(r["covertype"])): r for r in load("covertype")}
 COLUMNS = [("single-duckdb", "DuckDB"), ("levelwise-duckdb", "DuckDB, level-wise"), ("single-umbra", "Umbra"), ("lingodb-extended", "LingoDB (extended)"),
-           ("tardisdb", "TardisDB"), ("codegeneral", "CUDACodeGeneral (GPU)"), ("single-postgres", "PostgreSQL"), ("sklearn", "scikit-learn")]
+           ("tardisdb", "TardisDB (rewrite)"), ("codegeneral", "CUDACodeGeneral (GPU)"), ("single-postgres", "PostgreSQL"), ("sklearn", "scikit-learn")]
 sizes = sorted({x[1] for x in rows})
 def sec(s, n):
     v = rows[s, n]["seconds"] if (s, n) in rows else "--"
