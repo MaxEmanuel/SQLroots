@@ -43,14 +43,12 @@ export async function openEngine(onProgress) {
       cancelled = true;
       return connection.cancelSent();
     },
-    // Reads a CSV file into table eingabe.
-    load: (file) => enqueue(async () => {
-      const name = "eingabe.csv";
+    // Makes a CSV file available to read_csv() while job runs.
+    withFile: (name, content, job) => enqueue(async () => {
       await db.dropFile(name).catch(() => {});
-      await db.registerFileBuffer(name, new Uint8Array(await file.arrayBuffer()));
+      await db.registerFileBuffer(name, content);
       try {
-        await connection.query(`CREATE OR REPLACE TABLE eingabe AS
-          FROM read_csv('${name}', sample_size = -1, nullstr = ['', 'NA', 'N/A', 'NaN', 'nan', 'NULL', 'null', '?'])`);
+        await connection.query(job);
       } finally {
         await db.dropFile(name);
       }

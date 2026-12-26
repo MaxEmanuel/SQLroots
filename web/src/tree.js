@@ -2,22 +2,11 @@
 import { hierarchy, tree as tidyTree } from "d3-hierarchy";
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, zoomTransform } from "d3-zoom";
+import { count, format, svg as add } from "./dom.js";
 
-const WIDTH = 156, HEIGHT = 58, COLUMN = WIDTH + 16, LEVEL = 116;
-const INITIALLY_VISIBLE = 31, MARGIN = 28;
-const SMALLEST = 0.6, READABLE = 0.85; // scales: a tree that needs less than SMALLEST to fit opens in READABLE
-const SVG = "http://www.w3.org/2000/svg";
-
-export const format = (x) => String(Number(x.toPrecision(8)));
-export const count = (n, noun) => `${n.toLocaleString("en")} ${noun}${n === 1 ? "" : "s"}`;
-
-function add(parent, name, attributes = {}, text) {
-  const element = document.createElementNS(SVG, name);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-  if (text !== undefined) element.textContent = text;
-  parent.append(element);
-  return element;
-}
+const WIDTH = 120, HEIGHT = 58, PADDING = 9, COLUMN = WIDTH + 10, LEVEL = 100;
+const INITIALLY_VISIBLE = 31, MARGIN = 16;
+const SMALLEST = 0.4, READABLE = 0.85; // scales: a tree that needs less than SMALLEST to fit opens in READABLE
 
 const pen = document.createElement("canvas").getContext("2d");
 function shorten(text, width, font) {
@@ -44,21 +33,21 @@ export class TreeView {
     new ResizeObserver(() => this.moved || this.fit(true)).observe(svg);
   }
 
-  /** nodes: Map path -> {pfad, attribut, grenzwert, anzahl, klasse, counts}; classes: colour keys and names */
+  /** nodes: Map path -> {path, attr, thr, n, class, counts}; classes: colour keys and names */
   show(nodes, classes) {
-    Object.assign(this, { nodes, classes, selected: 1n, moved: false });
+    Object.assign(this, { nodes, classes, selected: 1n, moved: false, limit: Infinity, shown: Infinity });
     this.closed = new Set();
     this.route = new Set();
     // open level by level while the tree stays readable
     if (nodes.size > INITIALLY_VISIBLE) {
       let level = [1n], visible = 1;
       while (level.length) {
-        const next = level.filter((p) => nodes.get(p).attribut).flatMap((p) => [2n * p, 2n * p + 1n]);
+        const next = level.filter((p) => nodes.get(p).attr).flatMap((p) => [2n * p, 2n * p + 1n]);
         if (visible + next.length > INITIALLY_VISIBLE) break;
         visible += next.length;
         level = next;
       }
-      this.closed = new Set(level.filter((p) => nodes.get(p).attribut));
+      this.closed = new Set(level.filter((p) => nodes.get(p).attr));
     }
     this.draw();
     this.fit(true);
@@ -68,6 +57,18 @@ export class TreeView {
     this.closed.clear();
     this.draw();
     this.fit();
+  }
+
+  /** Shows only the levels up to limit, as after that many iterations. The nodes keep their places. */
+  showLevels(limit) {
+    this.shown = Math.min(this.limit, limit); // deeper levels are new
+    this.limit = limit;
+    const depth = this.selected.toString(2).length - 1;
+    const hidden = depth > limit;
+    if (hidden) this.selected >>= BigInt(depth - limit);
+    this.draw();
+    this.shown = limit;
+    if (hidden) this.onSelect(this.selected);
   }
 
   toggle(path) {
@@ -97,68 +98,69 @@ export class TreeView {
 
   draw() {
     const { nodes, closed } = this;
-    const root = hierarchy(1n, (p) => (nodes.get(p).attribut && !closed.has(p) ? [2n * p, 2n * p + 1n] : null));
+    const root = hierarchy(1n, (p) => (nodes.get(p).attr && !closed.has(p) ? [2n * p, 2n * p + 1n] : null));
     tidyTree().nodeSize([COLUMN, LEVEL]).separation(() => 1)(root);
     this.points = root.descendants();
     const focused = document.activeElement?.closest?.("[data-path]")?.dataset.path;
     this.canvas.replaceChildren();
 
-    const total = nodes.get(1n).anzahl;
-    const links = root.links().sort((a, b) => this.route.has(a.target.data) - this.route.has(b.target.data));
+    const total = nodes.get(1n).n;
+    const links = root.links().filter((link) => link.target.depth <= this.limit).sort((a, b) => this.route.has(a.target.data) - this.route.has(b.target.data));
     for (const { source: s, target: t } of links) {
       const y1 = s.y + HEIGHT, y2 = t.y, middle = (y1 + y2) / 2;
       add(this.canvas, "path", {
         class: this.route.has(t.data) ? "link route" : "link",
         d: `M${s.x},${y1 - 6}V${y1}C${s.x},${middle} ${t.x},${middle} ${t.x},${y2}`,
-        "stroke-width": 1.5 + (12 * nodes.get(t.data).anzahl) / total,
+        "stroke-width": 1.5 + (12 * nodes.get(t.data).n) / total,
       });
     }
     for (const { target: t } of links) {
       // on the outer side, as the link arrives from the parent's side
-      const right = t.data & 1n, gap = 8 + (6 * nodes.get(t.data).anzahl) / total;
+      const right = t.data & 1n, gap = 8 + (6 * nodes.get(t.data).n) / total;
       add(this.canvas, "text", { class: right ? "answer" : "answer left", x: t.x + (right ? gap : -gap), y: t.y - 9 }, right ? "no" : "yes");
     }
-    for (const point of this.points) this.drawNode(point);
+    for (const point of this.points) if (point.depth <= this.limit) this.drawNode(point);
     if (focused) this.canvas.querySelector(`[data-path="${focused}"]`)?.focus({ preventScroll: true });
   }
 
-  drawNode({ data: path, x, y }) {
-    const node = this.nodes.get(path), inner = node.attribut !== null;
-    const state = `${inner ? "" : " leaf"}${this.route.has(path) ? " route" : ""}${path === this.selected ? " selected" : ""}`;
+  drawNode({ data: path, x, y, depth }) {
+    const node = this.nodes.get(path), pending = node.attr !== null && depth === this.limit;
+    const inner = node.attr !== null && !pending;
+    const state = `${inner || pending ? "" : " leaf"}${pending ? " pending" : ""}${depth > this.shown ? " new" : ""}${this.route.has(path) ? " route" : ""}${path === this.selected ? " selected" : ""}`;
     const g = add(this.canvas, "g", {
       class: "node" + state, transform: `translate(${x - WIDTH / 2},${y})`, "data-path": path,
       tabindex: path === this.selected ? 0 : -1, role: "button", "aria-pressed": path === this.selected,
-      "aria-label": `${inner ? `${node.attribut} less than ${format(node.grenzwert)}?` : `Leaf: ${node.klasse}`}, ${count(node.anzahl, "row")}`,
+      "aria-label": `${inner ? `${node.attr} less than ${format(node.thr)}?` : pending ? "Not split yet" : `Leaf: ${node.class}`}, ${count(node.n, "row")}`,
     });
     add(g, "rect", { class: "card", width: WIDTH, height: HEIGHT, rx: 6 });
-    const font = "600 13px system-ui, sans-serif";
+    const font = "600 14px system-ui, sans-serif", room = WIDTH - 2 * PADDING, title = { class: "title", x: PADDING, y: 20 };
     if (inner) {
-      const condition = ` < ${format(node.grenzwert)}`;
-      pen.font = font;
-      const room = WIDTH - 22 - pen.measureText(condition).width;
-      add(g, "text", { class: "title", x: 10, y: 20 }, shorten(node.attribut, room, font) + condition);
+      add(g, "text", title, shorten(node.attr, room, font));
+      add(g, "text", { class: "condition", x: PADDING, y: 38 }, `< ${format(node.thr)}`);
+    } else if (pending) {
+      add(g, "text", title, "Not split yet");
     } else {
-      add(g, "circle", { class: this.classes.key(node.klasse), cx: 15, cy: 15.5, r: 5 });
-      add(g, "text", { class: "title", x: 26, y: 20 }, shorten(node.klasse, WIDTH - 36, font));
+      add(g, "circle", { class: this.classes.key(node.class), cx: PADDING + 5, cy: 15.5, r: 5 });
+      add(g, "text", { ...title, x: PADDING + 15 }, shorten(node.class, room - 15, font));
     }
+    add(g, "text", { class: "rows", x: WIDTH - PADDING, y: 38 }, node.n.toLocaleString("en"));
     // class distribution
-    const parts = this.classes.group(node.counts), space = WIDTH - 20 - 2 * (parts.length - 1);
-    let left = 10;
+    const parts = this.classes.group(node.counts), space = room - 2 * (parts.length - 1);
+    let left = PADDING;
     for (const [key, n] of parts) {
-      const width = Math.max((space * n) / node.anzahl, 1);
-      add(g, "rect", { class: key, x: left, y: 28, width, height: 6, rx: Math.min(2, width / 2) });
+      const width = Math.max((space * n) / node.n, 1);
+      add(g, "rect", { class: key, x: left, y: 45, width, height: 6, rx: Math.min(2, width / 2) });
       left += width + 2;
     }
-    add(g, "text", { class: "rows", x: 10, y: 49 }, count(node.anzahl, "row"));
 
     if (inner) {
       const open = !this.closed.has(path);
-      const button = add(g, "g", { class: "toggle", transform: `translate(${WIDTH - 10},${HEIGHT - 13})` });
+      const button = add(g, "g", { class: "toggle", transform: `translate(${WIDTH / 2},${HEIGHT + 1})` });
       let hidden = "−";
       if (!open) hidden = `+${this.descendants(path).toLocaleString("en")}`;
       const width = Math.max(20, 10 + 7 * hidden.length);
-      add(button, "rect", { x: -width, y: -10, width, height: 18, rx: 4 });
-      add(button, "text", { x: -width / 2, y: 3.5 }, hidden);
+      add(button, "rect", { x: -width / 2, y: -8, width, height: 16, rx: 8 });
+      add(button, "text", { x: 0, y: 4 }, hidden);
       add(button, "title", {}, open ? "Hide the subtree" : "Show the subtree");
       button.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -168,12 +170,12 @@ export class TreeView {
 
     g.addEventListener("click", () => this.choose(path));
     g.addEventListener("keydown", (e) => this.key(e, path));
-    g.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && this.showTip(node, g));
+    g.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && this.showTip(node, g, pending));
     g.addEventListener("pointerleave", () => (this.tip.hidden = true));
   }
 
   descendants(path) {
-    if (!this.nodes.get(path).attribut) return 0;
+    if (!this.nodes.get(path).attr) return 0;
     return 2 + this.descendants(2n * path) + this.descendants(2n * path + 1n);
   }
 
@@ -181,21 +183,21 @@ export class TreeView {
   key(event, path) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      if (this.nodes.get(path).attribut) this.toggle(path);
+      if (this.nodes.get(path).attr) this.toggle(path);
       return;
     }
     const target = { ArrowUp: path >> 1n, ArrowLeft: 2n * path, ArrowDown: 2n * path, ArrowRight: 2n * path + 1n }[event.key];
-    if (!target || !this.nodes.has(target)) return;
+    if (!target || !this.nodes.has(target) || target.toString(2).length - 1 > this.limit) return;
     event.preventDefault();
     this.closed.delete(path);
     this.choose(target, true);
   }
 
-  showTip(node, g) {
+  showTip(node, g, pending) {
     const { tip } = this;
     tip.replaceChildren();
     const heading = document.createElement("strong");
-    heading.textContent = node.attribut ? `${node.attribut} < ${format(node.grenzwert)}` : node.klasse;
+    heading.textContent = pending ? "Not split yet" : node.attr ? `${node.attr} < ${format(node.thr)}` : node.class;
     tip.append(heading);
     for (const [klass, n] of [...node.counts].sort((a, b) => b[1] - a[1]).slice(0, 8)) {
       const line = document.createElement("span");

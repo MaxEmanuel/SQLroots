@@ -11,7 +11,7 @@ The same text runs in DuckDB, PostgreSQL and Umbra. Follow-up to
 | `run_dt.py` | runs both on a CSV file and compares the engines' trees |
 | `tests/test_reference.py` | node-by-node comparison with a brute-force implementation |
 | `bench/` | benchmarks and their results (`bench/results/*.csv`) |
-| `web/` | web interface: training in the browser with DuckDB-Wasm |
+| `web/` | interactive demonstration in the browser with DuckDB-Wasm |
 | `paper/` | draft of a short paper; `latexmk -pdf paper.tex` |
 | `data/iris.csv` | [Iris](https://archive.ics.uci.edu/dataset/53/iris) from the UCI repository, with an ID column |
 
@@ -27,20 +27,45 @@ Nodes are integers: root `1`, children `2p` (left) and `2p + 1` (right), so left
 
 ## Web interface
 
-`web/` runs the same two SQL files in the browser with DuckDB-Wasm, without a database server, and draws the tree:
-class distribution per node, the way of a single tuple to its leaf, the rows of a node and the executed SQL.
-CSV files are read locally; class and features can be chosen, IDs are the row numbers.
+`web/` is an interactive demonstration: DuckDB-Wasm runs the two SQL files in the browser, without a database server
+and without network access once the page is loaded.
 
 ```
 cd web
 npm install
-npm run dev       # http://localhost:5173
-npm run build     # static files in web/dist for any web server (35 MB, mostly DuckDB)
-npm test          # DuckDB-Wasm against the brute-force implementation, needs python3
+npm run dev                         # http://localhost:5173
+npm run build && npm run preview    # static files in web/dist for any web server (35 MB, mostly DuckDB)
+npm test                            # DuckDB-Wasm against the brute-force implementation, needs python3
 ```
 
-Rows with missing values are left out. DuckDB-Wasm uses one thread: 100 000 rows with 2 features and depth 10 take
-about 5 s (measured in Node.js).
+- The statement is shown in its parts. A click on a part shows its intermediate result for the selected node,
+  computed with the original text of the CTEs.
+- *Replay* shows the tree after each iteration of the recursion. The query itself runs once, without interruption.
+- *Split search* plots the entropy of all thresholds, *Data space* the regions of the tree for two features.
+- The identifiers are translated to the names used in the paper (`ENGLISH` in `web/src/queries.js`);
+  `sql/` remains the only source of the queries.
+- Rows with missing values are left out. DuckDB-Wasm uses one thread: 100 000 rows with 2 features and depth 10 take
+  about 5 s (measured in Node.js).
+
+| Example (`#name` in the URL) | Shows | Source |
+|---|---|---|
+| `#iris` | three classes, one separated by the first split; also used for the tests | `data/iris.csv` |
+| `#weather` | 14 rows, can be checked by hand; text column encoded in SQL | Quinlan, `weather.numeric` of Weka |
+| `#penguins` | text columns and missing values | [palmerpenguins](https://allisonhorst.github.io/palmerpenguins/), CC0, without the year |
+| `#wine` | 13 features, five used | [UCI](https://archive.ics.uci.edu/dataset/109/wine), CC BY 4.0 |
+| `#breast-cancer` | 30 features | [UCI](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic), CC BY 4.0 |
+| `#xor` | greedy search: 15 nodes where 7 would do | generated in SQL |
+| `#circle` | axis-parallel splits | generated in SQL |
+| `#diagonal` | overfitting to 5 % label noise | generated in SQL |
+
+A tour of about five minutes:
+
+1. *Iris*: press *Replay*. Each round through parts 3 to 10 of the statement adds one level to the tree.
+2. Select node 3 (`petal_width < 1.75`). *Split search* shows why this split won; click parts 4 to 8 to follow the numbers.
+3. *Data space*: click into the plane. The path in the tree and the statement under *Classify* follow.
+4. *XOR*: the curves of the root are flat, so the greedy search starts in the wrong place.
+5. *Noisy diagonal*: raise the maximum depth from 6 to 20 and watch the tree learn the noise.
+6. Open a CSV file from the audience.
 
 ## Limitations
 
